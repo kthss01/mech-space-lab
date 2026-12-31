@@ -62,9 +62,9 @@ function createOverlay() {
           vec3 dir = normalize(mat3(uCamWorld) * (v.xyz / v.w));
           float x = acos(clamp(dot(dir, uRimDir), -1.0, 1.0)) - uRimAngle;
           float band = x > 0.0 ? exp(-x * 9.0) : exp(x * 3.5);
-          add += uRimColor * band * uRim * uRim * 1.7;
-          alpha = max(alpha, smoothstep(0.12, -0.25, x) * uRim * uRim * 0.55);
-          add += uRimColor * smoothstep(0.12, -0.25, x) * uRim * uRim * 0.35;
+          add += uRimColor * band * uRim * uRim * 1.0;
+          alpha = max(alpha, smoothstep(0.12, -0.25, x) * uRim * uRim * 0.32);
+          add += uRimColor * smoothstep(0.12, -0.25, x) * uRim * uRim * 0.14;
         }
 
         vec2 p = vNdc * vec2(uAspect, 1.0);

@@ -45,8 +45,9 @@ const CLIMB = 3.8;
 const DEPART = 3;
 /** 지표 진입을 시작하는 위치. 착륙장 뒤쪽 상공 */
 const ENTRY_START = new THREE.Vector3(0, 1000, -520);
-/** 이 거리 안에서 행성 쪽으로 날면 F 없이도 진입한다 */
+/** 이 거리 안에서 행성 쪽으로 날면 F 없이도 진입한다. 빠를수록 멀리서 시작해 부드럽게 감속한다 */
 const AUTO_ENTRY = 100;
+const AUTO_ENTRY_SECONDS = 0.6;
 /** 이 거리 안에 들어오면 지표를 미리 만든다 */
 const PREPARE_RANGE = 1600;
 /** 캐릭터 몸통 높이 */
@@ -74,6 +75,8 @@ interface Sequence {
   looked: number;
   /** 지금까지 자동으로 더한 시점 값 */
   steered: number;
+  /** 진입을 시작할 때의 속도를 곡선의 시작 기울기로 바꾼 값 */
+  entrySpeed: number;
   done: () => void;
 }
 
@@ -159,8 +162,10 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
     }
     busy = true;
     cruise.reset();
+    const path = new THREE.Vector3().subVectors(to, from);
+    const entrySpeed = THREE.MathUtils.clamp((a.velocity.dot(path) * APPROACH) / path.lengthSq(), 0.35, 2.7);
     return new Promise((done) => {
-      sequence = { kind, surface, phase: 'out', t: 0, from, to, heading, spawn, planet, skip: false, looked: 0, steered: 0, done };
+      sequence = { kind, surface, phase: 'out', t: 0, from, to, heading, spawn, planet, skip: false, looked: 0, steered: 0, entrySpeed, done };
     });
   }
 
@@ -225,8 +230,13 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
     const planet = s.planet!;
     const sky = SKY[s.surface];
     const u = clamp01(s.t / APPROACH);
-    next.lerpVectors(s.from, s.to, u * u * 0.65 + u * 0.35);
-    velocity.subVectors(s.to, s.from).multiplyScalar((u < 1 ? 1.3 * u + 0.35 : 1) / APPROACH);
+    // 다가오던 속도를 이어받는 3차 곡선. m0은 시작, END는 끝의 기울기(전체 거리 대비)다
+    const END = 1.2;
+    const m0 = s.entrySpeed;
+    const a = m0 + END - 2;
+    const b = 3 - 2 * m0 - END;
+    next.lerpVectors(s.from, s.to, ((a * u + b) * u + m0) * u);
+    velocity.subVectors(s.to, s.from).multiplyScalar(((3 * a * u + 2 * b) * u + m0) / APPROACH);
     drive(dt, next, velocity, planet.position, 1, false);
 
     // 행성 쪽을 보도록 시점을 부드럽게 끌어온다
@@ -351,7 +361,8 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
       if (d.surface !== 'rocky' && d.surface !== 'desert') continue;
       const distance = a.position.distanceTo(d.position) - d.radius;
       if (distance < PREPARE_RANGE) preparer.prepare(d.surface, ENTRY_START);
-      if (distance < AUTO_ENTRY && aim.subVectors(d.position, a.position).normalize().dot(a.velocity) > 25) {
+      const closing = aim.subVectors(d.position, a.position).normalize().dot(a.velocity);
+      if (closing > 25 && distance < Math.max(AUTO_ENTRY, closing * AUTO_ENTRY_SECONDS)) {
         void begin('entry', d.surface, null);
       }
     }
@@ -387,7 +398,11 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
       s.looked += Math.abs(input.look.x) + Math.abs(input.look.y);
       s.t += dt;
       prompt = 'F — 건너뛰기';
-      if (input.pressed.interact) s.skip = true;
+      if (input.pressed.interact) {
+        s.skip = true;
+        // 같은 프레임에 착륙·이탈 입력으로 다시 쓰이지 않게 비운다
+        input.pressed.interact = false;
+      }
       if (s.skip) skip(s, dt);
       else if (s.kind === 'entry') (s.phase === 'out' ? entryOut : entryIn)(s, dt, input);
       else (s.phase === 'out' ? exitOut : exitIn)(s, dt, input);
