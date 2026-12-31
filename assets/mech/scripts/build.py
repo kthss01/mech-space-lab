@@ -1,19 +1,20 @@
 """메카를 조립하고 미리보기를 렌더링한다.
-blender -b --factory-startup -P build.py -- [--out 폴더] [--preview] [--views front,q,side,back] [--samples 48]"""
+blender -b --factory-startup -P build.py -- [--mech id] [--out 폴더] [--preview] [--views front,q,side,back] [--samples 48]"""
 import bpy, sys, os, math, time, argparse
 from mathutils import Vector, Matrix
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import hs, parts, materials
+import mechdef, hs, materials
+from mechdef import parts
 
-SIDED = {'leg', 'arm', 'skirt', 'binder'}
+SIDED = parts.SIDED
 
 
 def assemble():
     """부품을 모듈별 메시로 합친다. 뼈 이름은 버텍스 그룹에 저장한다"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     hs.PARTS.clear()
-    materials.create()
-    for f in (parts.leg, parts.arm, parts.torso, parts.pelvis, parts.skirts, parts.head, parts.backpack, parts.binder): f()
+    materials.palette(getattr(parts, 'PALETTE', {})); materials.create()
+    for f in parts.BUILD: f()
     mods = {}
     for ob, module, bone in hs.PARTS:
         name = bone + '_L' if module in SIDED else bone
@@ -36,9 +37,10 @@ def assemble():
 def unflip_text(ob):
     """대칭 복사로 뒤집힌 글자를 제자리에서 다시 뒤집는다"""
     for g in [g for g in ob.vertex_groups if g.name.startswith('TXT_')]:
-        _, ax, c = g.name.split('_'); ax = int(ax); c = float(c) * (-1 if ax == 0 else 1)
+        u, c = hs.TEXTS[int(g.name[4:])]; u = Vector((-u.x, u.y, u.z)); c = Vector((-c.x, c.y, c.z))
         ids = {v.index for v in ob.data.vertices if any(e.group == g.index for e in v.groups)}
-        for i in ids: ob.data.vertices[i].co[ax] = 2 * c - ob.data.vertices[i].co[ax]
+        for i in ids:
+            v = ob.data.vertices[i]; v.co = v.co - u * 2 * (v.co - c).dot(u)
         for p in ob.data.polygons:
             if p.vertices[0] in ids: p.flip()
         ob.vertex_groups.remove(g)
@@ -54,6 +56,7 @@ def mirror(mods):
         unflip_text(r)
         for g in r.vertex_groups: g.name = g.name[:-2] + '_R'
         mods[k + '_R'] = r
+    for o in mods.values():
         for g in [g for g in o.vertex_groups if g.name.startswith('TXT_')]: o.vertex_groups.remove(g)
     return mods
 
@@ -84,7 +87,9 @@ VIEWS = {  # 위치, 시선 목표, 초점거리
     'front': ((0, -19, 4.6), (0, 0, 4.1), 62), 'q': ((-10.5, -15, 4.0), (0, 0, 4.1), 62), 'ql': ((9.5, -14, 6.5), (0, 0, 4.1), 58),
     'side': ((19, 0, 4.4), (0, .2, 4.1), 62), 'back': ((9.5, 16, 6.4), (0, 0, 4.1), 62), 'hero': ((-6.5, -10.5, 1.2), (0, 0, 4.4), 40),
     'bust': ((-3.6, -7.6, 7.4), (.05, 0, 6.35), 62), 'legs': ((6, -8.5, 2.0), (.3, 0, 2.1), 58), 'arm': ((8.5, -4.6, 5.2), (1.6, 0, 5.1), 62), 'pack': ((4.6, 8.8, 6.6), (.3, .8, 5.9), 58),
+    'hand': ((4.6, -3.6, 3.6), (1.6, 0, 3.5), 75), 'chest': ((-1.6, -6.2, 6.9), (0, 0, 5.9), 70), 'face': ((-1.6, -3.6, 7.4), (0, 0, 7.2), 70), 'top': ((-5, -9, 15), (0, 0, 5), 62),
 }
+VIEWS.update(getattr(parts, 'VIEWS', {}))
 
 
 def render(out, views, res=(760, 940)):
@@ -100,7 +105,8 @@ def render(out, views, res=(760, 940)):
 
 
 if __name__ == '__main__':
-    a = argparse.ArgumentParser(); a.add_argument('--out', required=True); a.add_argument('--views', default='front,q,side,back'); a.add_argument('--samples', type=int, default=40); a.add_argument('--res', default='760x940')
+    a = argparse.ArgumentParser(); a.add_argument('--mech'); a.add_argument('--out', required=True); a.add_argument('--views', default='front,q,side,back'); a.add_argument('--samples', type=int, default=40); a.add_argument('--res', default='760x940')
     a = a.parse_args(sys.argv[sys.argv.index('--') + 1:]); os.makedirs(a.out, exist_ok=True)
     t = time.time(); mods = mirror(assemble()); print('ASSEMBLED', round(time.time() - t, 1), 's TRIS', tris(), {k: len(v.data.polygons) for k, v in mods.items()}, flush=True)
+    print('BOUNDS', *[tuple(round(f(v.co[i] for o in mods.values() for v in o.data.vertices), 2) for i in range(3)) for f in (min, max)])
     studio(a.samples); render(a.out, a.views.split(','), tuple(map(int, a.res.split('x')))); print('RENDERED', round(time.time() - t, 1), flush=True)

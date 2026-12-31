@@ -16,6 +16,14 @@ SPEC = {
 }
 
 
+def palette(over):
+    """기체별 색. 예: {'white': (r, g, b)} 또는 {'glow': {'emi': (r, g, b)}}"""
+    for k, v in over.items():
+        c, me, ro, wc, w, e, es = SPEC[k]
+        if isinstance(v, dict): SPEC[k] = (v.get('col', c), v.get('metal', me), v.get('rough', ro), v.get('wear_col', wc), v.get('wear', w), v.get('emi', e), v.get('emi_str', es))
+        else: SPEC[k] = (v, me, ro, wc, w, e, es)
+
+
 def create(ao_image=None):
     """ao_image: 먼저 구운 AO. 있으면 틈새 오염에 쓴다"""
     for name, (col, metal, rough, wear_col, wear, emi, estr) in SPEC.items():
@@ -52,13 +60,14 @@ def create(ao_image=None):
             if ao_image:
                 im = N('ShaderNodeTexImage'); im.image = ao_image; cav = rng(im.outputs[0], .75, .12)
             else: cav = rng(pos.outputs['Position'], 1e6, 1e6 + 1)
-            n1 = noise(9, 6, .7); n2 = noise(2.1, 3); n3 = noise(60, 3, .6)
+            n1 = noise(15, 6, .72); n2 = noise(2.1, 3); n3 = noise(60, 3, .6)
             st = N('ShaderNodeVectorMath'); st.operation = 'MULTIPLY'; L(pos.outputs['Position'], st.inputs[0]); st.inputs[1].default_value = (16, 16, 1.1); streak = noise(1, 5, .6, st.outputs[0])
-            chip = rng(math_('ADD', math_('MULTIPLY', edge, .4), math_('MULTIPLY', n1, .9)), .86, .93)   # 모서리 도막 벗겨짐
+            chip = rng(math_('ADD', math_('MULTIPLY', edge, .4), math_('MULTIPLY', n1, .9)), .9, .96)   # 모서리 도막 벗겨짐
             open_ = rng(cav, .0, .5, 1, 0); chip = math_('MULTIPLY', math_('MULTIPLY', chip, open_), wear)
-            spots = math_('MULTIPLY', rng(noise(23, 5, .75), .74, .78), .5 * wear)  # 평면의 드문 긁힘
+            spots = math_('MULTIPLY', rng(noise(23, 5, .75), .76, .8), .22 * wear)  # 평면의 드문 긁힘
             chip = math_('MAXIMUM', chip, spots)
-            tone = rng(n2, .3, .7, .88, 1.08)
+            tn = N('ShaderNodeAttribute'); tn.attribute_name = 'tone'
+            tone = math_('MULTIPLY', rng(n2, .3, .7, .92, 1.06), rng(tn.outputs['Fac'], 0, 1, .9, 1.06))
             c = N('ShaderNodeVectorMath'); c.operation = 'SCALE'; c.inputs[0].default_value = col; L(tone, c.inputs['Scale'])
             grime = math_('ADD', math_('MULTIPLY', cav, .62), math_('MULTIPLY', rng(streak, .55, .8), .16), True)
             base = mix(grime, c.outputs[0], tuple(v * .22 + .012 for v in col))

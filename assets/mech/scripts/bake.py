@@ -104,4 +104,5 @@ def final_material(out):
 def apply_material(mods, mat):
     for o in mods.values():
         o.data.materials.clear(); o.data.materials.append(mat); o.data.polygons.foreach_set('material_index', [0] * len(o.data.polygons))
-        if 'wear' in o.data.attributes: o.data.attributes.remove(o.data.attributes['wear'])
+        for k in ('wear', 'tone'):
+            if k in o.data.attributes: o.data.attributes.remove(o.data.attributes[k])

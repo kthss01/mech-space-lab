@@ -6,10 +6,12 @@
 """
 import bpy, bmesh, math
 from mathutils import Vector, Matrix
+from mathutils.bvhtree import BVHTree
 
 MATS = ['white', 'dark', 'accent', 'frame', 'steel', 'glow', 'burner', 'visor', 'decal', 'gray']
 M = {n: i for i, n in enumerate(MATS)}
 PARTS = []   # (object, module, bone)
+TEXTS = []   # 글자 표식의 (가로축, 중심). 대칭 복사 때 되돌리는 데 쓴다
 
 
 def V(*a): return Vector(a)
@@ -107,6 +109,9 @@ def inset(bm, pred, t=.05, depth=-.02, mat=None, rim=None):
     if not fs: return []
     bmesh.ops.inset_individual(bm, faces=fs, thickness=t, depth=0, use_even_offset=True)
     r = bmesh.ops.inset_individual(bm, faces=fs, thickness=abs(depth) * .35, depth=depth, use_even_offset=True)
+    tone = bm.faces.layers.float.get('tone')
+    if tone:
+        for i, f in enumerate(fs): f[tone] = (f[tone] + .37 + .21 * i) % 1.
     if mat is not None:
         for f in fs: f.material_index = M[mat]
     if rim is not None:
@@ -134,6 +139,8 @@ def add(bm, module, bone, mat='white', bv=.025, seg=2, post=None, name=None, xf=
     if not keep:
         for f in bm.faces: f.material_index = M[mat]
     if xf is not None: bm.transform(xf)
+    tone = bm.faces.layers.float.get('tone') or bm.faces.layers.float.new('tone')  # 부품마다 도장 농도를 조금씩 다르게 한다
+    for f in bm.faces: f[tone] = (len(PARTS) * .618) % 1.
     bevel(bm, bv, seg)
     if post: post(bm)
     bmesh.ops.dissolve_degenerate(bm, dist=1e-5, edges=bm.edges)
@@ -246,19 +253,96 @@ def piston(module, bone_a, bone_b, A, B, r=.055, k=.58):
     cyl(module, bone_b, B - side * r * 1.2, B + side * r * 1.2, r * 1.05, 'frame', 14, .006)
 
 
-def text(module, bone, s, at, size, rot, mat='decal', depth=.0015):
-    """평평한 면에 얹는 표식 글자. rot는 글자 평면의 오일러 각"""
-    cu = bpy.data.curves.new('txt', 'FONT'); cu.body = s; cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'
-    cu.resolution_u = 2; cu.extrude = depth
-    ob = bpy.data.objects.new('txt', cu); bpy.context.scene.collection.objects.link(ob)
-    ob.matrix_world = Matrix.Translation(at) @ rot.to_matrix().to_4x4()
+def cut(ob, cutter, mat='frame'):
+    """ob에서 cutter(bmesh)를 파낸다. 파낸 안쪽 면은 mat으로 칠한다"""
+    for f in cutter.faces: f.material_index = M[mat]
+    me = bpy.data.meshes.new('cut'); cutter.to_mesh(me); cutter.free()
+    for n in MATS: me.materials.append(bpy.data.materials[n])
+    c = bpy.data.objects.new('cut', me); bpy.context.scene.collection.objects.link(c)
+    m = ob.modifiers.new('cut', 'BOOLEAN'); m.object = c; m.operation = 'DIFFERENCE'; m.solver = 'EXACT'
     bpy.context.view_layer.update()
+    new = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    ob.modifiers.clear(); old = ob.data; ob.data = new; bpy.data.meshes.remove(old)
+    bpy.data.objects.remove(c); bpy.data.meshes.remove(me)
+    ob.data.set_sharp_from_angle(angle=math.radians(38))
+    return ob
+
+
+# ---------- 표면에 투영하는 표식 ----------
+
+def strip(pts, w=.012, step=.05):
+    """2D 꺾은선을 굽은 면에 붙일 수 있도록 짧은 사각형들로 나눈다"""
+    out = []
+    for (a, b), (c, d) in zip(pts, pts[1:]):
+        L = math.hypot(c - a, d - b); tx, ty = (c - a) / L, (d - b) / L; nx, ny = -ty * w / 2, tx * w / 2
+        n = max(1, round(L / step)); e = w * .5
+        ks = [(-e if i == 0 else L * i / n) if i < n else L + e for i in range(n + 1)]
+        for p, q in zip(ks, ks[1:]):
+            P, Q = (a + tx * p, b + ty * p), (a + tx * q, b + ty * q)
+            out.append([(P[0] - nx, P[1] - ny), (Q[0] - nx, Q[1] - ny), (Q[0] + nx, Q[1] + ny), (P[0] + nx, P[1] + ny)])
+    return out
+
+
+def loop(pts, w=.012, step=.05): return strip(pts + pts[:1], w, step)
+
+
+def hazard(w, h, n=6, slant=1.):
+    """빗금 경고 띠"""
+    out = []; p = w / n
+    for i in range(n):
+        x = -w / 2 + p * i; k = h * slant * .5
+        q = [(x - k * .5 + k * .5, -h / 2), (x + p * .5 + 0, -h / 2), (x + p * .5 + k, h / 2), (x + k, h / 2)]
+        out.append([(max(-w / 2, min(w / 2, a)), b) for a, b in q])
+    return out
+
+
+def glyphs(s, size):
+    cu = bpy.data.curves.new('txt', 'FONT'); cu.body = s; cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.resolution_u = 2; cu.offset = size * .022
+    ob = bpy.data.objects.new('txt', cu); bpy.context.scene.collection.objects.link(ob); bpy.context.view_layer.update()
     me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    me.transform(ob.matrix_world)
-    bm = bmesh.new(); bm.from_mesh(me)
+    out = [[tuple(me.vertices[i].co[:2]) for i in p.vertices] for p in me.polygons]
     bpy.data.objects.remove(ob); bpy.data.meshes.remove(me)
+    return out
+
+
+def decal(module, bone, obs, at, n, polys, mat='decal', up=(0, 0, 1), lift=.0025, is_text=False, rot=0):
+    """2D 도형들을 obs 표면에 투영해 얇게 얹는다. n은 바깥 방향, 도형의 +Y가 up 쪽이다"""
+    obs = obs if isinstance(obs, (list, tuple)) else [obs]
+    vs, fs = [], []
+    for o in obs:
+        k = len(vs); vs += [v.co.copy() for v in o.data.vertices]; fs += [[k + i for i in p.vertices] for p in o.data.polygons]
+    tree = BVHTree.FromPolygons(vs, fs)
+    at, n = V(*at), V(*n).normalized(); u = V(*up).cross(n).normalized(); v = n.cross(u)
+    if rot: q = Matrix.Rotation(math.radians(rot), 3, n); u, v = q @ u, q @ v
+    bm = bmesh.new(); cache = {}
+    for p in polys:
+        ring = []
+        for a, b in p:
+            key = (round(a, 5), round(b, 5))
+            if key not in cache:
+                hit = tree.ray_cast(at + u * a + v * b + n * .5, -n, 1.)
+                cache[key] = bm.verts.new(hit[0] + n * lift) if hit[0] else None
+            if cache[key] and cache[key] not in ring: ring.append(cache[key])
+            elif not cache[key]: ring = []; break
+        if len(ring) > 2 and not bm.faces.get(ring): bm.faces.new(ring)
+    if not bm.faces: bm.free(); print('DECAL 빗나감', module, bone, tuple(at)); return None
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.dot(n) < 0: f.normal_flip()
     o = add(bm, module, bone, mat, 0)
-    # 대칭 복사 때 글자가 뒤집히지 않도록 되돌릴 축과 중심을 기록한다
-    ax = 0 if abs((rot.to_matrix() @ V(1, 0, 0)).x) > .5 else 1
-    o.vertex_groups.new(name=f'TXT_{ax}_{Vector(at)[ax]:.4f}').add(range(len(o.data.vertices)), 1, 'REPLACE')
+    if is_text:
+        o.vertex_groups.new(name=f'TXT_{len(TEXTS)}').add(range(len(o.data.vertices)), 1, 'REPLACE'); TEXTS.append((u.copy(), at.copy()))
     return o
+
+
+def label(module, bone, obs, s, at, n, size, mat='decal', up=(0, 0, 1), rot=0):
+    return decal(module, bone, obs, at, n, glyphs(s, size), mat, up, is_text=True, rot=rot)
+
+
+def shift(modules, d, start=0):
+    """이미 만든 모듈을 통째로 옮긴다"""
+    for ob, m, b in PARTS[start:]:
+        if m in modules: ob.data.transform(Matrix.Translation(d))
+    for i, (u, c) in enumerate(TEXTS): 
+        for ob, m, b in PARTS[start:]:
+            if m in modules and f'TXT_{i}' in ob.vertex_groups: TEXTS[i] = (u, c + V(*d))
