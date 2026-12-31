@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { createThrusters } from '../mech/thrusters';
 import type { ShipModel } from './model';
 
+const PLUME_POWER = 0.4;
+
 export interface ThrustLevels {
   /** 주 엔진 0..1 */
   main: number;
@@ -60,8 +62,9 @@ export function createShipEffects(holder: THREE.Object3D, model: ShipModel, cent
       for (const j of jets) { j.level = 0; j.mesh.visible = false; }
     },
     update(dt: number, levels: ThrustLevels, velocity: THREE.Vector3): void {
-      main.update(dt, levels.main, levels.boosting, velocity);
-      aux.update(dt, levels.boosting ? 1 : 0, levels.boosting, velocity);
+      // 확대한 불꽃은 겹치는 면적이 커서 메카와 같은 세기로는 하얗게 번진다
+      main.update(dt, levels.main * PLUME_POWER, levels.boosting, velocity);
+      aux.update(dt, levels.boosting ? PLUME_POWER : 0, levels.boosting, velocity);
       lift.update(dt, levels.lift, false, velocity);
       for (const j of jets) {
         const want = THREE.MathUtils.clamp(j.torque.dot(levels.torque) + j.push.dot(levels.force) - 0.12, 0, 1);

@@ -333,7 +333,7 @@ def nose():
         if i: skin(NOSE, 'side', a, b, .62, 1, mat='accent' if i == 1 else 'gray', t=.07, post=panels((mid,), (), .8, None, 'frame', .06, -.02, seed=i))
         skin(NOSE, 'lc', a, b, 0, 1, mat='gray', t=.08, post=panels((a + .8,), (), .7, None, 'frame', .09, -.025, 'dark', seed=i + 9))
         skin(NOSE, 'bot', a, b, 0, .5, mat='dark' if i != 1 else 'gray', t=.07, post=panels((mid,), (), .5, None, 'frame', .09, -.025, seed=i + 5))
-    text(m, m, 'HT-28', surf(NOSE, 'side', -9.25, .3) + V(.082, 0, 0), .5, R(90, 0, 90 - 6.2))
+    label(NOSE, 'side', -11.2, .17, 'HT-28', .3)
     rcs(m, surf(NOSE, 'side', -13.45, .5) + V(.08, 0, 0), (1, -.36, 0), ((1, -.1, 0), (.15, 0, 1), (.15, 0, -1)), 1.15)
     # 조종석 아래 손잡이와 점검구
     for y in (-11.9, -11.5, -11.1): p = surf(NOSE, 'lc', y, .3); cyl(m, m, p + V(.06, -.14, 0), p + V(.06, .14, 0), .022, 'steel', 8, 0)

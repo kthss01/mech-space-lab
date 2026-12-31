@@ -12,7 +12,13 @@ const ENDS = [15, -13] as const;
 /** 우주에서의 충돌 반지름(m). 날개와 기수까지 감싼다 */
 const SPACE_RADIUS = 13;
 const MAX_STEP = 2.5;
-const MAX_TILT = 0.22;
+/** 착륙할 수 있는 가장 가파른 기울기(탄젠트, 약 18도) */
+const MAX_TILT = 0.32;
+/** 네 발의 높이가 한 평면에서 벗어나도 되는 정도(m) */
+const MAX_TWIST = 0.35;
+/** 가파른 곳이나 바위 위에서 앉을 자리를 찾아 옮겨 가는 속도(m/s)와 최대 시간(초) */
+const SEEK_SPEED = 6;
+const SEEK_TIME = 15;
 /** 비행 중 시선 상하각의 불감대. 메카와 같다 */
 const PITCH_DEAD = 0.2;
 const GEAR_TIME = 2.5;
@@ -62,6 +68,12 @@ export async function createShip(spec: VehicleSpec): Promise<Vehicle> {
   let settle = 0;
   /** 바위나 구조물 위에 내렸을 때의 높이 */
   let deck = -Infinity;
+  /** 지금 자리에 내려앉지 못한 이유가 있으면 옮겨 갈 방향(월드, 수평) */
+  const seek = new THREE.Vector3();
+  let seekTime = 0;
+  let rough = false;
+  /** 착륙 직전 0..1. 지면 경사에 자세를 맞추는 정도 */
+  let touching = 0;
   let time = 0;
 
   const nose = new THREE.Vector3();
@@ -90,12 +102,19 @@ export async function createShip(spec: VehicleSpec): Promise<Vehicle> {
     const front = (fl + fr) / 2;
     const back = (bl + br) / 2;
     const span = FEET[0][1] - FEET[2][1];
-    const pitch = clamp((front - back) / span, -MAX_TILT, MAX_TILT);
-    const roll = clamp((fl + bl - fr - br) / 2 / (FEET[0][0] * 2), -MAX_TILT, MAX_TILT);
+    let pitch = (front - back) / span;
+    let roll = (fl + bl - fr - br) / 2 / (FEET[0][0] * 2);
+    const grade = Math.hypot(pitch, roll);
+    rough = grade > MAX_TILT;
+    if (rough) {
+      pitch *= MAX_TILT / grade;
+      roll *= MAX_TILT / grade;
+    }
     slope.set(-roll, 1, -pitch).normalize();
-    // 한쪽 발이 파묻히지 않도록 평면보다 솟은 만큼 올린다. 기울기가 제한에 걸린 급경사에서는 절반까지만 띄운다
+    // 한쪽 발이 파묻히지 않도록 평면보다 솟은 만큼의 절반을 올린다
     const mid = back + (front - back) * (-FEET[2][1] / span);
     const over = Math.max(...FEET.map(([x, z], i) => [fl, fr, bl, br][i] - (mid + roll * x + pitch * z)));
+    if (over > MAX_TWIST) rough = true;
     return mid + over * 0.5;
   }
 
@@ -115,6 +134,8 @@ export async function createShip(spec: VehicleSpec): Promise<Vehicle> {
     spin.set(0, 0, 0);
     spool = 0;
     auto = 'none';
+    seekTime = 0;
+    seek.set(0, 0, 0);
   }
 
   /** 멈춰 서서 이륙 명령을 기다린다. 엔진이 다 돌면 떠오른다 */
@@ -141,6 +162,8 @@ export async function createShip(spec: VehicleSpec): Promise<Vehicle> {
     if (input.vertical > 0 || (auto === 'takeoff' && height > 14)) auto = 'none';
     const landing = input.vertical < 0 || auto === 'land';
 
+    touching = landing ? clamp((5 - height) / 4, 0, 1) : 0;
+
     // 기수가 시점의 방위를 천천히 따라간다
     tmp.set(0, 0, -1).applyQuaternion(camera.quaternion);
     const look = Math.asin(clamp(tmp.y, -1, 1));
@@ -165,6 +188,17 @@ export async function createShip(spec: VehicleSpec): Promise<Vehicle> {
     nose.set(Math.sin(yaw), 0, Math.cos(yaw));
     right.set(-nose.z, 0, nose.x);
     wish.copy(nose).multiplyScalar(drive * Math.cos(climb)).addScaledVector(right, slide);
+    // 앉을 수 없는 자리면 낮은 쪽이나 바위에서 먼 쪽으로 천천히 옮긴다
+    if (landing && height < 15 && seekTime < SEEK_TIME) {
+      if (rough) seek.set(slope.x, 0, slope.z).applyAxisAngle(UP, yaw);
+      if (rough || seek.lengthSq() > 0) {
+        seekTime += dt;
+        if (seek.lengthSq() > 1e-6) wish.addScaledVector(seek.normalize(), SEEK_SPEED);
+      }
+    } else if (!landing) {
+      seekTime = 0;
+    }
+    seek.set(0, 0, 0);
     const pushing = drive !== 0 || slide !== 0;
     const k = damp(input.brake ? 2.6 : landing && height < 30 ? 1.8 : pushing ? (boosting ? 0.9 : 0.75) : 0.6, dt);
     velocity.x += (wish.x - velocity.x) * k;
@@ -247,11 +281,19 @@ export async function createShip(spec: VehicleSpec): Promise<Vehicle> {
           if (landing && gear > 0.97 && Math.hypot(velocity.x, velocity.z) < 8) { slope.set(0, 1, 0); return touchDown(); }
         }
         const foot = footing();
-        if (landing && position.y <= foot + 0.05 && gear > 0.97 && Math.hypot(velocity.x, velocity.z) < 8) {
+        // 착륙할 때는 기체가 경사만큼 기울므로 기수와 꼬리도 기운 자세를 기준으로 본다
+        const grade = landing ? -slope.z / slope.y : 0;
+        const ends = Math.max(...ENDS.map((z) => heightAt(0, z) - grade * z - (landing ? 2.4 : 1.5)));
+        const giveUp = seekTime >= SEEK_TIME;
+        const floor = giveUp ? foot : Math.max(foot, ends);
+        if (landing && position.y <= floor + 0.05 && gear > 0.97 && Math.hypot(velocity.x, velocity.z) < 8 && ((!rough && ends <= foot) || giveUp)) {
           position.y = foot;
           return touchDown();
         }
-        const floor = Math.max(foot, ...ENDS.map((z) => heightAt(0, z) - 1.5));
+        if (landing && ends > foot && position.y < floor + 1) {
+          // 기수나 꼬리가 걸리면 반대쪽으로 물러난다
+          seek.copy(nose).multiplyScalar(heightAt(0, ENDS[0]) - grade * ENDS[0] > heightAt(0, ENDS[1]) - grade * ENDS[1] ? -1 : 1);
+        }
         if (position.y < floor) {
           position.y = floor;
           velocity.y = Math.max(velocity.y, 0);
@@ -264,6 +306,10 @@ export async function createShip(spec: VehicleSpec): Promise<Vehicle> {
         position.copy(center).y -= CENTER_Y;
         const into = velocity.dot(normal);
         if (into < 0) velocity.addScaledVector(normal, -into * 1.1);
+        if (landing) {
+          seek.set(normal.x, 0, normal.z);
+          if (seek.lengthSq() < 0.01) seek.copy(right);
+        }
       }
     }
   }
@@ -281,6 +327,8 @@ export async function createShip(spec: VehicleSpec): Promise<Vehicle> {
       const lean = clamp((wish.dot(nose) - ahead) / spec.air.boost, -0.6, 0.6) * 0.16;
       const bank = clamp(-spin.y * (0.12 + 0.6 * clamp(ahead / spec.air.cruise, 0, 1)) + side / 160, -0.6, 0.6);
       target.setFromEuler(euler.set(clamp(-path + lean, -0.8, 0.8), 0, bank));
+      // 내려앉기 직전에 지면 경사에 맞춘다
+      if (gearDown && touching > 0) target.slerp(q.setFromUnitVectors(UP, slope), touching);
       settle *= Math.exp(-3 * dt);
     }
     pivot.quaternion.slerp(target, damp(state.mode === 'ground' ? 5 : 2.6, dt));
@@ -307,6 +355,8 @@ export async function createShip(spec: VehicleSpec): Promise<Vehicle> {
       wish.set(0, 0, 0);
       yaw = spawn.yaw;
       spool = 0;
+      touching = seekTime = 0;
+      seek.set(0, 0, 0);
       auto = 'none';
       deck = -Infinity;
       exhausted = false;
