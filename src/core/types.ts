@@ -113,6 +113,8 @@ export interface World {
   /** 주차된 탑승물의 자리. 조종사가 걸어가서 탈 수 있다 */
   readonly parking?: readonly ParkingSpot[];
   readonly launch?: LaunchDeck;
+  /** 걸어서 시작하는 자리. 없으면 착륙장 뒤쪽 */
+  readonly footSpawn?: SpawnPoint;
   /** 지형 높이. 우주에서는 null */
   groundHeight(x: number, z: number): number | null;
   /** 지형 외의 충돌체(행성, 정거장, 큰 바위)에서 position을 밀어낸다. 접촉 법선 또는 null */

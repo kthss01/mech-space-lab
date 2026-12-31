@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { play, type SoundHandle } from '../audio';
 import type { CameraRig, Destination, GameUi, InputState, MechController, SpawnPoint, SurfaceId, World, WorldId } from '../core/types';
 import { createWorld } from '../world';
 import { prebakeSurfaces } from '../world/build';
@@ -77,6 +78,8 @@ interface Sequence {
   steered: number;
   /** 진입을 시작할 때의 속도를 곡선의 시작 기울기로 바꾼 값 */
   entrySpeed: number;
+  /** 구름을 뚫는 소리를 냈는지 */
+  clouded: boolean;
   done: () => void;
 }
 
@@ -165,7 +168,7 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
     const path = new THREE.Vector3().subVectors(to, from);
     const entrySpeed = THREE.MathUtils.clamp((a.velocity.dot(path) * APPROACH) / path.lengthSq(), 0.35, 2.7);
     return new Promise((done) => {
-      sequence = { kind, surface, phase: 'out', t: 0, from, to, heading, spawn, planet, skip: false, looked: 0, steered: 0, entrySpeed, done };
+      sequence = { kind, surface, phase: 'out', t: 0, from, to, heading, spawn, planet, skip: false, looked: 0, steered: 0, entrySpeed, clouded: false, done };
     });
   }
 
@@ -181,6 +184,30 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
     a.update(dt, input, guide);
     a.position.copy(position);
     a.velocity.copy(speed);
+  }
+
+  let burn: SoundHandle | null = null;
+  let humming: SoundHandle | null = null;
+  /** 마찰열과 순항에 이어지는 소리를 상태에 맞춘다 */
+  function sound(): void {
+    if (heat > 0.05) (burn ??= play('entryBurn', { loop: true, volume: 0.1 }))?.setVolume(heat);
+    else if (burn) {
+      burn.stop(1);
+      burn = null;
+    }
+    if (cruise.target) humming ??= play('cruise', { loop: true });
+    else if (humming) {
+      humming.stop(1);
+      humming = null;
+    }
+  }
+
+  /** 구름층에 닿기 직전에 한 번 울린다 */
+  function cloudSound(s: Sequence): void {
+    const eta = (CLOUD_ALTITUDE - actor().position.y) / (actor().velocity.y || 1);
+    if (s.clouded || eta < 0 || eta > 0.85) return;
+    s.clouded = true;
+    play('cloudBreak');
   }
 
   function finish(s: Sequence): void {
@@ -271,6 +298,7 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
     velocity.set(0, -(s.from.y - s.to.y) * 2.1 * Math.pow(rest, 1.1), -s.from.z * 2 * rest).divideScalar(DESCENT);
     aim.set(next.x, next.y, next.z + 100);
     drive(dt, next, velocity, aim, 1, rest > 0.6);
+    cloudSound(s);
     // 지표를 내려다봤다가 도착할 때 수평 시점으로 돌아온다
     steer(s, input, 'y', 0.5 * smooth(u, 0, 0.18) * (1 - smooth(u, 0.68, 1)));
 
@@ -293,6 +321,7 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
     velocity.y = ((s.to.y - s.from.y) * 2.1 * Math.pow(u, 1.1)) / CLIMB;
     aim.copy(next).addScaledVector(s.heading, 100);
     drive(dt, next, velocity, aim, 1, true);
+    cloudSound(s);
     // 하늘을 올려다본다
     steer(s, input, 'y', -0.55 * smooth(u, 0.05, 0.6));
 
@@ -409,6 +438,7 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
     },
     /** 카메라가 자리를 잡은 뒤에 부른다: 흔들림, 화각, 화면 효과 */
     after(dt: number): void {
+      sound();
       const camera = rig.camera;
       if (shake > 0.01) {
         const k = shake * 0.45;
@@ -439,6 +469,7 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
       if (world?.kind === 'space' && !spawn && (id === 'rocky' || id === 'desert')) return begin('entry', id, null);
       if ((world?.id === 'rocky' || world?.id === 'desert') && id === 'space') return begin('exit', world.id, spawn);
       busy = true;
+      if (id === 'base') play('dock');
       await ui.fade('out', label);
       open(id, spawn);
       await ui.fade('in');

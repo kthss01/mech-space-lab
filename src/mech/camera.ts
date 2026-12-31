@@ -126,3 +126,26 @@ export function createCameraRig(): CameraRig {
     },
   };
 }
+
+const NEAR = 0.5;
+const forward = new THREE.Vector3();
+const toward = new THREE.Vector3();
+
+/**
+ * 격납고처럼 좁은 곳에서 기체와 카메라 사이를 가리는 구조물을 근평면으로 잘라 낸다.
+ * 바닥이 화면 아래에서 잘려 보이지 않는 거리까지만 자른다.
+ */
+export function cutAway(camera: THREE.PerspectiveCamera, vehicle: Vehicle | null): void {
+  let near = NEAR;
+  if (vehicle) {
+    camera.getWorldDirection(forward);
+    const depth = toward.copy(vehicle.position).setY(vehicle.position.y + vehicle.spec.height / 2).sub(camera.position).dot(forward);
+    const half = THREE.MathUtils.degToRad(camera.fov / 2);
+    const lowest = Math.asin(THREE.MathUtils.clamp(-forward.y, -1, 1)) + half;
+    const floor = lowest > 0.02 ? (camera.position.y / Math.sin(Math.min(lowest, Math.PI / 2))) * Math.cos(half) : Infinity;
+    near = Math.max(NEAR, Math.min(depth - vehicle.spec.radius, floor * 0.96));
+  }
+  if (Math.abs(camera.near - near) < 0.01) return;
+  camera.near = near;
+  camera.updateProjectionMatrix();
+}

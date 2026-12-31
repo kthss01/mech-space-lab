@@ -4,7 +4,7 @@ import { createSunLight, Disposer } from '../world/common';
 import { createCollision } from './collision';
 import { createContext } from './context';
 import { createLaunchDeck } from './launch';
-import { ENTRY, MECH_BAYS } from './layout';
+import { ENTRY, MECH_BAYS, SHIP_PAD } from './layout';
 import { createMaterials } from './materials';
 import { createOutside } from './outside';
 import { buildProps } from './props';
@@ -16,7 +16,15 @@ export { LAUNCH_PAD, MECH_BAYS, SHIP_PAD } from './layout';
  * 주차 목록. 지금 등록된 기체는 astra뿐이다.
  * 새 메카는 MECH_BAYS[1..3], 비행선은 SHIP_PAD에 항목을 더한다.
  */
-const PARKING: readonly ParkingSpot[] = [{ vehicle: 'astra', at: MECH_BAYS[0] }];
+const PARKING: readonly ParkingSpot[] = [
+  { vehicle: 'astra', at: MECH_BAYS[0] },
+  { vehicle: 'capella', at: MECH_BAYS[1] },
+  { vehicle: 'dolmen', at: MECH_BAYS[2] },
+  { vehicle: 'volans', at: MECH_BAYS[3] },
+  { vehicle: 'durumi', at: SHIP_PAD },
+];
+/** 아스트라 정비대 앞에서 메카를 바라보고 시작한다 */
+const FOOT_SPAWN = { position: new THREE.Vector3(-22, 0, 16), yaw: -Math.PI / 2 };
 
 /** 우주 기지 내부 격납고 */
 export function createBaseWorld(renderer: THREE.WebGLRenderer): World {
@@ -63,6 +71,7 @@ export function createBaseWorld(renderer: THREE.WebGLRenderer): World {
     spawn: ENTRY,
     parking: PARKING,
     launch: launcher.deck,
+    footSpawn: FOOT_SPAWN,
     groundHeight: () => 0,
     resolveCollision: collision.resolve,
     update(dt, focus) {

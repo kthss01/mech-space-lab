@@ -100,8 +100,20 @@ export function smoothstep(a: number, b: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/**
+ * GLSL_NOISE 앞에 넣으면 노이즈 반복문을 펼치지 않게 한다(uZero는 항상 0).
+ * Windows(D3D)는 횟수가 상수인 반복문을 모두 펼쳐서 큰 셰이더의 첫 컴파일이 수십 초 걸린다.
+ */
+export const GLSL_KEEP_LOOPS = /* glsl */ `
+uniform int uZero;
+#define LOOP_EXTRA uZero
+`;
+
 /** 셰이더 공용 3D 노이즈 */
 export const GLSL_NOISE = /* glsl */ `
+#ifndef LOOP_EXTRA
+#define LOOP_EXTRA 0
+#endif
 float hash13(vec3 p) {
   p = fract(p * 0.1031);
   p += dot(p, p.zyx + 31.32);
@@ -123,7 +135,7 @@ float vnoise(vec3 p) {
 }
 float fbm(vec3 p, int oct) {
   float s = 0.0, a = 0.5;
-  for (int i = 0; i < oct; i++) {
+  for (int i = 0; i < oct + LOOP_EXTRA; i++) {
     s += a * vnoise(p);
     p = p * 2.03 + vec3(11.7, 5.3, 8.1);
     a *= 0.5;

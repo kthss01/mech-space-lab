@@ -33,6 +33,7 @@ export function createLoadingScreen() {
 }
 
 const ON_FOOT: [StartChoice, string][] = [
+  [{ place: 'base', onFoot: true }, '우주 기지'],
   [{ place: 'rocky', onFoot: true }, '카르곤'],
   [{ place: 'desert', onFoot: true }, '사하르'],
 ];
@@ -55,7 +56,7 @@ export function createStartScreen(onStart: (choice: StartChoice) => void): HTMLE
   const onFoot = buttons(ON_FOOT);
   const panel = h('div', 'ui-start-panel',
     h('h1', '', TITLE),
-    h('p', 'ui-intro', '조종사가 되어 메카에 올라타고 우주로 나갑니다. 어디서든 다른 행성으로 날아가 내릴 수 있습니다.'),
+    h('p', 'ui-intro', '우주 기지에서 메카나 비행선에 올라타고 사출기로 출발합니다. 어디서든 다른 행성으로 날아가 내릴 수 있습니다.'),
     h('h2', '', '조종사로 시작'),
     h('div', 'ui-actions ui-places', ...onFoot),
     h('h2', '', '메카로 바로 시작'),

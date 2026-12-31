@@ -230,10 +230,8 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
     ballistics.reset();
     lastHit = null;
     trauma = 0;
-    camera.getWorldDirection(rayDir);
-    // 격납고 안에는 표적을 띄우지 않는다
-    drones.group.visible = next.id !== 'base';
-    if (drones.group.visible) drones.spawn(next, mech.position, rayDir);
+    // 표적은 조종을 시작할 때 띄운다. 대기권 진입 중에는 기체가 상공에 있다
+    drones.group.visible = false;
   }
 
   /** 콘솔·테스트용: true면 마우스를 누른 것처럼 동작한다 */
@@ -271,10 +269,15 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
       const aiming = armed && (state.aim || hud.touch.aim || debug.aim);
       engaged = trigger || aiming ? 0.9 : Math.max(0, engaged - dt);
 
+      if (armed && !drones.group.visible) {
+        drones.group.visible = true;
+        camera.getWorldDirection(rayDir);
+        drones.spawn(w, mech.position, rayDir);
+      }
       targets.length = 0;
       if (drones.group.visible) targets.push(...drones.list);
       if (w.targets) targets.push(...w.targets);
-      drones.update(dt, mech.position);
+      if (drones.group.visible) drones.update(dt, mech.position);
 
       zoom += ((aiming ? 1 : 0) - zoom) * damp(10, dt);
       const magnify = 1 + zoom * 0.45;

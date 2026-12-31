@@ -8,6 +8,7 @@ import { Input } from './core/input';
 import type { Destination, HudMarker, InputState, LaunchDeck, Vehicle, World } from './core/types';
 import { createTravel, groundSpawn, orbitSpawn } from './game/travel';
 import { createCameraRig } from './mech';
+import { cutAway } from './mech/camera';
 import { createCrew, createPilot, footSpawn } from './pilot';
 import { createUi } from './ui';
 import { createTouchControls, isTouchDevice } from './ui/touch';
@@ -70,8 +71,8 @@ async function start(): Promise<void> {
   const first = params.get('world');
   // 걸어서 시작할 때는 월드에 들어가기 직전에 조종 대상을 조종사로 바꾼다
   const onFootSpawn = (w: World) => { crew.goOnFoot(); return footSpawn(w); };
-  if ((first === 'rocky' || first === 'desert') && params.has('foot')) trip.open(first, onFootSpawn);
-  else if (first === 'rocky' || first === 'desert') trip.open(first, params.has('ground') ? groundSpawn : null);
+  if ((first === 'rocky' || first === 'desert' || first === 'base') && params.has('foot')) trip.open(first, onFootSpawn);
+  else if (first === 'rocky' || first === 'desert' || first === 'base') trip.open(first, params.has('ground') ? groundSpawn : null);
   else trip.open('space');
 
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
@@ -97,7 +98,10 @@ async function start(): Promise<void> {
     const margin = 48;
     const places = world.kind === 'space'
       ? world.destinations.map((d) => ({ id: d.id, name: d.name, kind: d.kind, color: d.color, position: d.position, distance: surfaceDistance(d) }))
-      : crew.markers().map((m) => ({ ...m, distance: Math.max(0, m.position.distanceTo(crew.actor.position) - m.radius) }));
+      : [
+          ...world.destinations.map((d) => ({ id: d.id, name: d.name, kind: d.kind, color: d.color, position: d.position, distance: surfaceDistance(d) })),
+          ...crew.markers().map((m) => ({ ...m, distance: Math.max(0, m.position.distanceTo(crew.actor.position) - m.radius) })),
+        ];
     return places.map((d) => {
       projected.copy(d.position).project(rig.camera);
       const behind = projected.z > 1;
@@ -126,7 +130,8 @@ async function start(): Promise<void> {
   function frame(now?: number): void {
     timer.update(now);
     const raw = timer.getDelta();
-    const dt = Math.min(raw, 0.05);
+    // 로딩이 길면 첫 프레임의 시각이 타이머를 만든 때보다 앞설 수 있다
+    const dt = THREE.MathUtils.clamp(raw, 0, 0.05);
     if (raw > 0) fps += (1 / raw - fps) * 0.05;
     const state = started ? input.poll() : input.idle();
     if (state.pressed.help) ui.toggleHelp();
@@ -153,6 +158,7 @@ async function start(): Promise<void> {
     }
     filming = crew.busy || !!deck;
     const actor = crew.actor;
+    cutAway(rig.camera, world.id === 'base' && !filming && !travelling ? crew.vehicle : null);
     trip.after(dt);
     world.update(dt, actor.position, rig.camera);
     // 메카를 직접 조종할 때만 무기를 쓴다. 비행선과 조종사는 무기가 없다
@@ -173,7 +179,7 @@ async function start(): Promise<void> {
     let prompt: string | null = trip.prompt;
     if (!travelling && !filming) {
       if (world.kind === 'space' && nearest && landable) {
-        prompt = `F — ${nearest.name} 착륙`;
+        prompt = `F — ${nearest.name} ${nearest.surface === 'base' ? '도킹' : '착륙'}`;
         if (state.pressed.interact) void travel(nearest.surface!, null, `${nearest.name} 진입`);
       } else if (crew.vehicle && world.launch?.ready(crew.vehicle)) {
         prompt = 'F — 사출';
@@ -184,9 +190,9 @@ async function start(): Promise<void> {
           prompt = null;
         }
       } else if (world.kind === 'surface') {
-        prompt = actor.state.mode === 'air' ? 'F — 궤도로 이탈' : null;
+        prompt = actor.state.mode === 'air' ? `F — ${world.id === 'base' ? '우주로 출발' : '궤도로 이탈'}` : null;
         const leaving = (actor.state.altitude ?? 0) > world.exitAltitude;
-        if (leaving || (prompt && state.pressed.interact)) void travel('space', orbitSpawn(world.id), '대기권 이탈');
+        if (leaving || (prompt && state.pressed.interact)) void travel('space', orbitSpawn(world.id), world.id === 'base' ? '기지 이탈' : '대기권 이탈');
       }
     }
 
@@ -219,7 +225,7 @@ async function start(): Promise<void> {
   if (!params.has('autostart')) {
     const { place, onFoot } = await ui.waitForStart();
     input.lock();
-    if (place !== 'space') await travel(place, onFoot ? onFootSpawn : groundSpawn, place === 'rocky' ? '카르곤 착륙' : '사하르 착륙');
+    if (place !== 'space') await travel(place, onFoot ? onFootSpawn : groundSpawn, place === 'base' ? '아르고 기지' : place === 'rocky' ? '카르곤 착륙' : '사하르 착륙');
     started = true;
   }
 }

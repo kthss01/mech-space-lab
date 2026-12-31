@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { play } from '../audio';
 import type { HudData, HudMarker, InputState, MechController, SpawnPoint, Vehicle, World } from '../core/types';
 import { createVehicle } from '../vehicles';
 import { VEHICLES } from '../vehicles/registry';
@@ -78,10 +79,16 @@ export function createCrew(pilot: Pilot, first: Vehicle) {
     return down && s.speed < 1;
   };
 
+  let hatchTarget: Vehicle | null = null;
   /** 해치를 목표까지 일정한 속도로 여닫는다 */
   function moveHatches(dt: number): void {
     const target = boarding.active && boarding.hatchOpen ? boarding.vehicle : null;
     if (target && !hatches.has(target)) hatches.set(target, 0);
+    if (target !== hatchTarget) {
+      if (target) play('hatchOpen');
+      else play('hatchClose');
+      hatchTarget = target;
+    }
     for (const [v, open] of hatches) {
       const next = THREE.MathUtils.clamp(open + (v === target ? 1 : -1) * HATCH_SPEED * dt, 0, 1);
       v.setHatch(THREE.MathUtils.smoothstep(next, 0, 1));

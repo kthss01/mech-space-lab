@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { play } from '../audio';
 import type { InputState, MechClip, MechController, MechState, World } from '../core/types';
 import { createAnimator } from '../mech/animator';
 import { loadModel } from '../mech/model';
@@ -104,6 +105,7 @@ export async function createPilot(onProgress: (p: number) => void = () => {}): P
     }
   }
 
+  let stride = 0;
   function animate(dt: number): void {
     const flat = Math.hypot(velocity.x, velocity.z);
     let clip: MechClip = 'Idle';
@@ -116,6 +118,12 @@ export async function createPilot(onProgress: (p: number) => void = () => {}): P
       clip = running ? 'Run' : 'Walk';
       timeScale = Math.max(0.5, flat / (running ? RUN_CLIP : WALK_CLIP));
     }
+    if (clip === 'Walk' || clip === 'Run') {
+      // 한 주기에 두 번 발이 닿는다
+      const before = Math.floor(stride);
+      stride += (dt * timeScale * 2) / (model.clips.find((c) => c.name === clip)?.duration ?? 1);
+      if (Math.floor(stride) !== before) play('footstepHuman', { volume: clip === 'Run' ? 1 : 0.7 });
+    } else stride = 0;
     state.clip = clip;
     animator.play(clip, timeScale);
     animator.update(dt);

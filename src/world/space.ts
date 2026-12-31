@@ -4,7 +4,7 @@ import { createAsteroidBelt, type Sphere } from './asteroids';
 import { cachedBake } from './bakeCache';
 import { drain } from './build';
 import { createSkyDome, createStars, createSunLight, Disposer } from './common';
-import { GLSL_NOISE, rng } from './noise';
+import { GLSL_KEEP_LOOPS, GLSL_NOISE, rng } from './noise';
 import { createPlanet, createRing, renderCube } from './planet';
 import { createStation } from './station';
 
@@ -15,9 +15,11 @@ export const SPACE_SUN = new THREE.Vector3(0.74, 0.36, -0.42).normalize();
 function bakeNebula(renderer: THREE.WebGLRenderer, disposer: Disposer): THREE.CubeTexture {
   return renderCube(renderer, disposer, new THREE.ShaderMaterial({
     side: THREE.BackSide,
+    uniforms: { uZero: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       varying vec3 vDir;
+      ${GLSL_KEEP_LOOPS}
       ${GLSL_NOISE}
       void main() {
         vec3 d = normalize(vDir);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { play } from '../audio';
 import type { Vehicle, World } from '../core/types';
 import { createCable } from './cable';
 import { SIT_HIP, type Pilot } from './controller';
@@ -36,6 +37,8 @@ export function createBoarding(pilot: Pilot) {
   let liftTime = 0;
   let startYaw = 0;
   let shot: Shot = 'ride';
+  let lifting = false;
+  let powered = false;
 
   /** 해치 앞에 섰을 때 발의 위치와 승강 팔이 나오는 지점을 갱신한다 */
   function refresh(): void {
@@ -59,6 +62,7 @@ export function createBoarding(pilot: Pilot) {
     world = w;
     boarding = isBoarding;
     time = 0;
+    lifting = powered = false;
     refresh();
     start.copy(pilot.position);
     startYaw = pilot.yaw;
@@ -100,6 +104,10 @@ export function createBoarding(pilot: Pilot) {
       return 0;
     }
     if (time < enter) {
+      if (lifted && !lifting && time > lift) {
+        lifting = true;
+        play('lift', { rate: THREE.MathUtils.clamp(3.2 / liftTime, 1, 1.5) });
+      }
       const k = smooth(clamp01((time - lift) / liftTime));
       ride(k);
       pilot.pose(dt, at, turn(pilot.yaw, inYaw, clamp01(dt * 10)), lifted ? 'Hang' : k > 0 ? 'Walk' : 'Idle');
@@ -109,6 +117,10 @@ export function createBoarding(pilot: Pilot) {
     at.lerpVectors(lip, seated, t);
     pilot.pose(dt, at, turn(inYaw, seatYaw, t), 'Sit');
     if (time > power) {
+      if (!powered) {
+        powered = true;
+        play('cockpitPower');
+      }
       // 해치가 닫힌 뒤에는 조종석 안이 보이지 않는다
       if (vehicle!.spec.kind === 'mech') pilot.object.visible = false;
       vehicle!.setPower?.(clamp01((time - power) / T.power));
@@ -128,6 +140,10 @@ export function createBoarding(pilot: Pilot) {
       at.lerpVectors(seated, lip, t);
       pilot.pose(dt, at, turn(seatYaw, inYaw, t), t < 0.4 ? 'Sit' : lifted ? 'Hang' : 'Idle');
       return 1;
+    }
+    if (lifted && !lifting) {
+      lifting = true;
+      play('lift', { rate: 1.5, volume: 0.8 });
     }
     const k = 1 - smooth(clamp01((time - out) / liftTime));
     ride(k);
