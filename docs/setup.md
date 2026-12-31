@@ -59,6 +59,35 @@ MCP는 Blender가 열려 있어야 동작하며 임의의 Python 코드를 실�
 
 Unreal Engine으로 옮길 때는 `assets/mech/fbx/mech.fbx`와 `assets/mech/textures/`를 쓴다. FBX는 아직 Unreal에서 확인하지 않았다.
 
+## 조종사 모델 제작
+
+`assets/pilot/scripts/`의 스크립트로 만든다. 모델링과 재질 도구는 `assets/mech/scripts/`의 것을 함께 쓴다.
+
+| 스크립트 | 역할 |
+|---|---|
+| `pilot_parts.py` | 우주복 형태와 관절 위치 |
+| `pilot_rig.py` | 골격, 애니메이션 8종 |
+| `make.py` | 전체 과정 실행 |
+| `optimize.sh` | 웹용 GLB 압축 |
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P assets/pilot/scripts/make.py -- --size 2048 --samples 16
+```
+
+그다음 Git Bash에서 `bash assets/pilot/scripts/optimize.sh`를 실행하면 `public/models/pilot.glb`가 갱신된다. 형태만 빠르게 볼 때는 `--preview 폴더`를 붙인다.
+
+걷기와 달리기 클립을 바꾸면 `src/pilot/controller.ts`의 `WALK_CLIP`, `RUN_CLIP`을, 앉은 자세의 골반 높이를 바꾸면 `SIT_HIP`을 맞춘다.
+
+## 탈 수 있는 기체 추가
+
+`src/vehicles/registry.ts`에 규격을 넣는다. GLB에 아래 이름이 있으면 탑승 연출이 그 자리를 쓰고, 없으면 기체 크기로 대체 위치를 정한다.
+
+| 이름 | 내용 |
+|---|---|
+| `SOCKET_Board` | 조종사가 서는 바닥 지점 |
+| `SOCKET_Seat` | 좌석. +Z가 앞을 향한다 |
+| `Hatch` | 해치가 열리는 애니메이션 클립 |
+
 ## 기술 선택
 
 Three.js를 그대로 쓴다. Babylon.js와 PlayCanvas는 물리와 편집기를 갖췄지만 지금은 필요하지 않고, 행성·지형·추진기 셰이더를 직접 다루기에는 Three.js가 가볍다. 전투 단계에서 강체 물리가 필요해지면 Rapier 추가를 먼저 검토한다.
