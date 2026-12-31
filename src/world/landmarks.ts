@@ -104,8 +104,8 @@ function mesaRadius(m: Mesa, angle: number, t: number): number {
 }
 
 function mesaGeometry(m: Mesa): THREE.BufferGeometry {
-  const around = 72;
-  const up = 36;
+  const around = 56;
+  const up = 27;
   const geometry = new THREE.CylinderGeometry(1, 1, 1, around, up, false);
   const p = geometry.attributes.position;
   const uv = geometry.attributes.uv;
