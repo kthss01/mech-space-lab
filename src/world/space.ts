@@ -80,8 +80,9 @@ export function createSpaceWorld(renderer: THREE.WebGLRenderer): World {
       position: new THREE.Vector3(-2500, 640, 3900), radius: 150, color: 0xc8c4bc,
     },
     {
-      id: 'station', name: '아르고 정거장', description: '회전 거주 링을 갖춘 궤도 연구 기지', kind: 'station',
-      position: new THREE.Vector3(250, 20, 620), radius: 130, color: 0x6fd8ff,
+      id: 'station', name: '아르고 정거장', description: '회전 거주 링과 대형 격납고를 갖춘 궤도 기지', kind: 'station',
+      // position은 생성 뒤 격납고 입구로 옮긴다
+      position: new THREE.Vector3(250, 20, 620), radius: 50, surface: 'base', landingRange: 130, color: 0x6fd8ff,
     },
   ];
   const [kargon, sahar, luma, argo] = destinations;
@@ -103,6 +104,8 @@ export function createSpaceWorld(renderer: THREE.WebGLRenderer): World {
 
   const station = createStation(disposer, argo.position, new THREE.Vector3(0, 0, 0));
   scene.add(station.object);
+  // 거리 표시와 도킹 판정은 격납고 입구를 기준으로 한다
+  argo.position.copy(station.entrance);
 
   const colliders: Sphere[] = [
     ...[kargon, sahar, luma].map((d) => ({ center: d.position, radius: d.radius })),
