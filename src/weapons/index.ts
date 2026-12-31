@@ -1,13 +1,16 @@
 /** 무기 시스템: 조준, 발사, 탄환, 효과, 표적 드론, HUD를 묶는다 */
 import * as THREE from 'three';
-import type { Damageable, InputState, MechController, World } from '../core/types';
-import { CENTER_Y, damp } from '../mech/util';
+import { play, type SoundName } from '../audio';
+import { MECH_HEIGHT, type Damageable, type InputState, type MechController, type Vehicle, type World } from '../core/types';
+import { damp } from '../mech/util';
 import { createBallistics, probe, raySphere } from './ballistics';
 import { createDrones, type Drone } from './drones';
 import { createEffects } from './effects';
 import { createWeaponHud, type SlotView } from './hud';
 import { createMount } from './mount';
-import { WEAPONS, type WeaponSpec } from './specs';
+import { WEAPONS, type WeaponId, type WeaponSpec } from './specs';
+
+const SHOT_SOUND: Record<WeaponId, SoundName> = { rifle: 'beam', cannon: 'cannon', missile: 'missile' };
 
 interface Deps {
   mech: MechController;
@@ -33,7 +36,9 @@ interface Magazine {
   rest: number;
 }
 
-export function createWeapons({ mech, camera, uiRoot, input }: Deps) {
+export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
+  let mech = first;
+  let centerY = MECH_HEIGHT / 2;
   const effects = createEffects();
   let trauma = 0;
   const shakeFrom = (at: THREE.Vector3) => {
@@ -47,7 +52,14 @@ export function createWeapons({ mech, camera, uiRoot, input }: Deps) {
     hud.hit();
   }, shakeFrom);
   const drones = createDrones(effects, shakeFrom);
-  const mount = createMount(mech.object);
+  // 메카마다 뼈와 소켓이 달라 장착 정보를 따로 둔다
+  const mounts = new Map<MechController, ReturnType<typeof createMount>>();
+  const mountFor = (m: MechController) => {
+    let found = mounts.get(m);
+    if (!found) mounts.set(m, (found = createMount(m.object)));
+    return found;
+  };
+  let mount = mountFor(mech);
   const group = new THREE.Group();
   group.name = 'Weapons';
   // 메카에 붙는 무기만 메카를 따라 숨긴다
@@ -67,6 +79,7 @@ export function createWeapons({ mech, camera, uiRoot, input }: Deps) {
   function select(index: number): void {
     if (index === current) return;
     current = index;
+    play('weaponSwitch');
     drawn = 0;
     cooldown = 0.22;
   }
@@ -90,7 +103,7 @@ export function createWeapons({ mech, camera, uiRoot, input }: Deps) {
     rayOrigin.copy(camera.position);
     camera.getWorldDirection(rayDir);
     // 카메라와 메카 사이는 건너뛴다
-    const start = Math.max(0, point.copy(mech.position).setY(mech.position.y + CENTER_Y).sub(rayOrigin).dot(rayDir)) + 6;
+    const start = Math.max(0, point.copy(mech.position).setY(mech.position.y + centerY).sub(rayOrigin).dot(rayDir)) + 6;
     let best = FAR;
     for (const t of targets) {
       if (!t.alive) continue;
@@ -149,6 +162,7 @@ export function createWeapons({ mech, camera, uiRoot, input }: Deps) {
       speed = spec.speed + Math.max(0, mech.velocity.dot(dir));
     }
     ballistics.fire({ spec, from: muzzle, dir, speed, goal: aimPoint, lock: missile ? lock : null });
+    play(SHOT_SOUND[spec.id], { position: muzzle });
     effects.muzzle(muzzle, dir, mech.velocity, spec.id === 'rifle' ? 'beam' : missile ? 'rocket' : 'gun');
 
     mag.rest = 0;
@@ -157,6 +171,7 @@ export function createWeapons({ mech, camera, uiRoot, input }: Deps) {
       if (mag.heat >= 1) {
         mag.heat = 1;
         mag.overheated = true;
+        play('overheat');
       }
     } else if (spec.mag && --mag.ammo <= 0) {
       mag.reload = spec.mag.reload;
@@ -216,7 +231,9 @@ export function createWeapons({ mech, camera, uiRoot, input }: Deps) {
     lastHit = null;
     trauma = 0;
     camera.getWorldDirection(rayDir);
-    drones.spawn(next, mech.position, rayDir);
+    // 격납고 안에는 표적을 띄우지 않는다
+    drones.group.visible = next.id !== 'base';
+    if (drones.group.visible) drones.spawn(next, mech.position, rayDir);
   }
 
   /** 콘솔·테스트용: true면 마우스를 누른 것처럼 동작한다 */
@@ -226,6 +243,15 @@ export function createWeapons({ mech, camera, uiRoot, input }: Deps) {
     debug,
     select,
     drones: drones.list,
+    /** 조종하는 메카가 바뀌면 무기를 옮겨 단다 */
+    setVehicle(vehicle: Vehicle): void {
+      if (mech === vehicle) return;
+      group.remove(mount.group);
+      mech = vehicle;
+      centerY = vehicle.spec.height / 2;
+      mount = mountFor(vehicle);
+      group.add(mount.group);
+    },
     /**
      * 메카와 카메라를 갱신한 뒤, 그리기 전에 매 프레임 호출한다.
      * active가 false면(시작 화면, 이동 중, 하차) 쏘지 않고 HUD를 숨긴다.
@@ -235,7 +261,7 @@ export function createWeapons({ mech, camera, uiRoot, input }: Deps) {
       const w = world!;
       time += dt;
       lastHitAge += dt;
-      const armed = active && mech.object.parent === w.scene && mech.object.visible;
+      const armed = active && w.id !== 'base' && mech.object.parent === w.scene && mech.object.visible;
       mount.group.visible = mech.object.parent === w.scene && mech.object.visible;
 
       if (armed && state.pressed.switchWeapon) cycle();
@@ -246,7 +272,7 @@ export function createWeapons({ mech, camera, uiRoot, input }: Deps) {
       engaged = trigger || aiming ? 0.9 : Math.max(0, engaged - dt);
 
       targets.length = 0;
-      targets.push(...drones.list);
+      if (drones.group.visible) targets.push(...drones.list);
       if (w.targets) targets.push(...w.targets);
       drones.update(dt, mech.position);
 

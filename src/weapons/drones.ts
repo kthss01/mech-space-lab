@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { play } from '../audio';
 import type { Damageable, World } from '../core/types';
 import { damp } from '../mech/util';
 import type { Effects } from './effects';
@@ -99,6 +100,7 @@ export function createDrones(effects: Effects, onExplode: (at: THREE.Vector3) =>
         drone.alive = false;
         drone.respawn = RESPAWN;
         effects.explosion(drone.position, 1.2);
+        play('explosion', { position: drone.position, refDistance: 100 });
         onExplode(drone.position);
       },
     };

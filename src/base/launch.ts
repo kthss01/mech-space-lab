@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hush, play, type SoundHandle, type SoundName } from '../audio';
 import { MECH_HEIGHT, MECH_RADIUS, THRUSTER_PREFIX, type LaunchDeck, type Vehicle } from '../core/types';
 import type { Disposer } from '../world/common';
 import { rng } from '../world/noise';
@@ -8,9 +9,19 @@ import type { Materials } from './materials';
 
 /*
  * 사출기. 시간표(초)
- * 0 발판 고정 → 1.6 격벽 개방 → 3.4 유도등 점등 → 4.8 자세를 낮추고 점화 → 6.1 정적 → 6.6 급가속 → 9.6 끝
+ * 0 발판 고정 → 1.6 격벽 개방 → 4.1 유도등 점등 → 5.4 자세를 낮추고 점화 → 7.4 정적 → 7.9 급가속 → 11 끝
  */
-const T = { lock: 1.6, door: 3.4, lights: 4.8, ignite: 6.1, launch: 6.6, rail: 7.5, chase: 8.2, outside: 8.7, end: 9.7 };
+const T = { lock: 1.6, door: 4.1, lights: 5.4, ignite: 7.4, launch: 7.9, rail: 8.8, chase: 9.5, outside: 10, end: 11 };
+/** 화면에 맞춘 소리(시각, 이름, 재생 속도). 문의 '쿵'과 점화의 끊김이 장면 전환과 겹치게 한다 */
+const CUES: readonly (readonly [number, SoundName, number])[] = [
+  [0, 'launchLock', 1],
+  [0.9, 'launchAlarm', 1],
+  [T.lock + 0.1, 'launchDoor', 1.2],
+  [T.door, 'launchLights', 1],
+  [T.lights, 'launchIgnite', 1.15],
+  [T.launch, 'launchBlast', 1],
+  [T.outside, 'launchExit', 1],
+];
 const ACCEL = 72;
 const SHUTTLE_TOP = 0.3;
 const PZ = LAUNCH_PAD.position.z;
@@ -275,6 +286,9 @@ export function createLaunchDeck(disposer: Disposer, scene: THREE.Scene, mat: Ma
   let camera: THREE.PerspectiveCamera | null = null;
   let t = 0;
   let done = false;
+  let cue = 0;
+  let hushed = false;
+  const voices: SoundHandle[] = [];
   let height: number = MECH_HEIGHT;
   let radius: number = MECH_RADIUS;
   let sockets: THREE.Object3D[] = [];
@@ -291,8 +305,24 @@ export function createLaunchDeck(disposer: Disposer, scene: THREE.Scene, mat: Ma
   const onKey = (e: KeyboardEvent) => {
     if (e.code !== 'Space' || e.repeat) return;
     e.preventDefault();
-    t = Math.max(t, T.end - 0.35);
+    if (t > T.outside) return;
+    // 건너뛰면 남은 소리를 거두고 빠져나가는 소리만 낸다
+    for (const voice of voices) voice.stop(0.15);
+    cue = CUES.length;
+    play('launchExit');
+    t = T.end - 0.35;
   };
+
+  function sound(): void {
+    for (; cue < CUES.length && t >= CUES[cue][0]; cue++) {
+      const voice = play(CUES[cue][1], { rate: CUES[cue][2] });
+      if (voice) voices.push(voice);
+    }
+    if (!hushed && t >= T.ignite) {
+      hushed = true;
+      hush(T.launch - T.ignite);
+    }
+  }
 
   function setGuides(time: number): void {
     const reach = PZ - 10 + ramp(time, T.door, T.lights) * (Z1 - PZ + 12);
@@ -495,6 +525,9 @@ export function createLaunchDeck(disposer: Disposer, scene: THREE.Scene, mat: Ma
       camera = view;
       t = 0;
       done = false;
+      cue = 0;
+      hushed = false;
+      voices.length = 0;
       height = next.spec?.height ?? MECH_HEIGHT;
       radius = next.spec?.radius ?? MECH_RADIUS;
       from.copy(next.position);
@@ -509,6 +542,7 @@ export function createLaunchDeck(disposer: Disposer, scene: THREE.Scene, mat: Ma
     update(dt) {
       if (!vehicle || done) return done;
       t = Math.min(t + dt, T.end);
+      sound();
       step(dt);
       if (t >= T.end) {
         done = true;

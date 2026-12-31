@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { play } from '../audio';
 import type { Damageable, World } from '../core/types';
 import type { Effects } from './effects';
 import { SPLASH, type WeaponSpec } from './specs';
@@ -164,6 +165,7 @@ export function createBallistics(effects: Effects, onHit: (target: Damageable, p
     const ground = solid && world.kind === 'surface' ? (world.id === 'desert' ? SAND : ROCK) : null;
     if (s.spec.id === 'missile') {
       effects.explosion(at, 0.85);
+      play('explosion', { position: at, refDistance: 80 });
       if (ground) effects.impact(at, normal, FIRE, 2.2, ground);
       onBlast(at);
       for (const t of targets) {
@@ -173,8 +175,10 @@ export function createBallistics(effects: Effects, onHit: (target: Damageable, p
       }
     } else if (s.spec.id === 'rifle') {
       effects.impact(at, normal, BEAM, 1.5, ground);
+      play('impact', { position: at });
     } else {
       effects.impact(at, normal, FIRE, 0.8, ground);
+      play('impact', { position: at });
     }
     if (victim) {
       victim.hit(s.spec.damage, at);
