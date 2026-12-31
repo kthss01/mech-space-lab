@@ -88,6 +88,23 @@
   white-space: nowrap;
 }
 
+/* 연출 중: 계기판을 치우고 위아래를 가린다 */
+.ui-hud::before, .ui-hud::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 9%;
+  background: #000;
+  transform: scaleY(0);
+  transition: transform 0.35s ease-out;
+}
+.ui-hud::before { top: 0; transform-origin: top; }
+.ui-hud::after { bottom: 0; transform-origin: bottom; }
+.ui-hud.cinematic::before, .ui-hud.cinematic::after { transform: none; }
+.ui-hud.cinematic .ui-panel, .ui-hud.cinematic .ui-markers { visibility: hidden; }
+.ui-hud.cinematic .ui-prompts { bottom: 2.6%; z-index: 1; }
+
 /* 목적지 마커: 원점이 화면 좌표이고 자식은 원점 기준으로 배치한다 */
 .ui-markers { position: absolute; inset: 0; }
 .ui-marker { position: absolute; left: 0; top: 0; width: 0; height: 0; }
@@ -150,6 +167,7 @@
   transition-property: opacity, visibility;
 }
 .ui-fade.on { opacity: 1; visibility: visible; }
+.ui-fade.flash { background: #fff; }
 
 /* 전체 화면 */
 .ui-screen { position: absolute; inset: 0; display: flex; overflow: auto; pointer-events: auto; }

@@ -11,6 +11,8 @@ import { createPoints, readPoints } from './sockets';
 const REACH = 3;
 const HATCH_SPEED = 1.6;
 const NOTICE_TIME = 2.6;
+/** 내린 뒤 발광부가 꺼지는 데 걸리는 시간(초) */
+const POWER_DOWN = 1.2;
 
 const IDLE: InputState = {
   move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, zoom: 0, vertical: 0, roll: 0, boost: false, brake: false, fire: false, aim: false,
@@ -21,6 +23,8 @@ interface Parked {
   vehicle: Vehicle;
   /** 남은 정착 시간. 0이 되면 갱신을 멈춰 전원이 꺼진 기체처럼 서 있는다 */
   settle: number;
+  /** 발광부 밝기. 내리면 서서히 0이 된다 */
+  power: number;
 }
 
 /** 조종사와 기체들을 관리한다: 누구를 조종하는지, 어디에 무엇이 서 있는지, 타고 내리는 흐름 */
@@ -30,6 +34,7 @@ export function createCrew(pilot: Pilot, first: Vehicle) {
   const hatches = new Map<Vehicle, number>();
   const parked: Parked[] = [];
   const points = createPoints();
+  const forward = new THREE.Vector3();
 
   let world: World | null = null;
   /** 타고 있는 기체. null이면 걸어 다닌다 */
@@ -37,6 +42,7 @@ export function createCrew(pilot: Pilot, first: Vehicle) {
   let nearest: { vehicle: Vehicle; distance: number; reach: boolean } | null = null;
   let notice: string | null = null;
   let noticeTime = 0;
+  let wasMoving = false;
 
   function load(id: string): Promise<Vehicle | null> {
     let job = fleet.get(id);
@@ -54,8 +60,11 @@ export function createCrew(pilot: Pilot, first: Vehicle) {
   }
 
   function park(vehicle: Vehicle, at: SpawnPoint | null): void {
-    if (at) vehicle.enterWorld(world!, at);
-    parked.push({ vehicle, settle: 1.5 });
+    if (at) {
+      vehicle.enterWorld(world!, at);
+      vehicle.setPower?.(0);
+    }
+    parked.push({ vehicle, settle: 1.5, power: at ? 0 : 1 });
   }
 
   function say(text: string): void {
@@ -115,9 +124,9 @@ export function createCrew(pilot: Pilot, first: Vehicle) {
     }
   }
 
-  function toggle(): void {
+  function toggle(camera: THREE.Camera): void {
     if (!riding) {
-      if (nearest?.reach && pilot.state.grounded) boarding.board(nearest.vehicle, world!);
+      if (nearest?.reach && pilot.state.grounded) boarding.board(nearest.vehicle, world!, camera);
       return;
     }
     if (world!.kind === 'space') say('우주에서는 내릴 수 없습니다. 행성이나 기지에 착륙하세요');
@@ -129,7 +138,7 @@ export function createCrew(pilot: Pilot, first: Vehicle) {
       pilot.enterWorld(world!, { position: points.seat, yaw: Math.atan2(points.facing.x, points.facing.z) });
       riding = null;
       park(vehicle, null);
-      boarding.alight(vehicle, world!);
+      boarding.alight(vehicle, world!, camera);
     }
   }
 
@@ -145,6 +154,7 @@ export function createCrew(pilot: Pilot, first: Vehicle) {
 
     /** 새 월드로 들어가기 직전에 조종 대상을 조종사로 바꾼다 */
     goOnFoot(): void {
+      riding?.setPower?.(1);
       riding = null;
       pilot.object.removeFromParent();
     },
@@ -168,9 +178,17 @@ export function createCrew(pilot: Pilot, first: Vehicle) {
       noticeTime = Math.max(0, noticeTime - dt);
       if (noticeTime === 0) notice = null;
 
-      if (!boarding.active && input.pressed.board) toggle();
+      // 연출 중에는 이동 키를 새로 누르거나 G를 누르면 건너뛴다
+      const moving = input.move.x !== 0 || input.move.y !== 0;
+      const skip = boarding.active && boarding.skippable && (input.pressed.board || (moving && !wasMoving));
+      wasMoving = moving;
+      if (!boarding.active && input.pressed.board) toggle(camera);
       moveHatches(dt);
       for (const p of parked) {
+        if (p.power > 0 && !(boarding.active && boarding.isBoarding && boarding.vehicle === p.vehicle)) {
+          p.power = Math.max(0, p.power - dt / POWER_DOWN);
+          p.vehicle.setPower?.(p.power);
+        }
         if (p.settle <= 0) continue;
         p.settle -= dt;
         p.vehicle.update(dt, IDLE, camera);
@@ -179,7 +197,7 @@ export function createCrew(pilot: Pilot, first: Vehicle) {
       if (boarding.active) {
         const { vehicle, isBoarding } = boarding;
         for (const p of parked) if (p.vehicle === vehicle) p.settle = 1.5;
-        if (boarding.update(dt) && isBoarding) {
+        if (boarding.update(dt, skip) && isBoarding) {
           riding = vehicle!;
           parked.splice(parked.findIndex((p) => p.vehicle === riding), 1);
           boarding.settle(riding);
@@ -194,10 +212,23 @@ export function createCrew(pilot: Pilot, first: Vehicle) {
       }
     },
 
+    /** 연출 중의 카메라 */
+    shoot(dt: number, camera: THREE.PerspectiveCamera): void {
+      boarding.shoot(dt, camera);
+    },
+
+    /** 조종 대상이 바라보는 방향. 연출이 끝나면 카메라를 이 뒤에 놓는다 */
+    get heading(): number {
+      if (!riding) return pilot.yaw;
+      forward.set(0, 0, 1).applyQuaternion(riding.object.quaternion);
+      return Math.atan2(forward.x, forward.z);
+    },
+
     /** HUD에 보여 줄 조종 대상과 탑승 안내 */
     hud(): Required<Pick<HudData, 'actor' | 'board' | 'nearVehicle'>> {
       let board = notice;
-      if (!board && !boarding.active) {
+      if (boarding.active) board = boarding.skippable ? 'G — 건너뛰기' : null;
+      else if (!board) {
         if (riding) board = world?.kind === 'surface' && stopped(riding) ? 'G — 하차' : null;
         else if (nearest?.reach) board = `G — ${nearest.vehicle.spec.name} 탑승`;
       }

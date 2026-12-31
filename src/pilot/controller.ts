@@ -24,8 +24,6 @@ const JUMP_HEIGHT = 1.5;
 const UP = new THREE.Vector3(0, 1, 0);
 
 export interface Pilot extends MechController {
-  viewDistance: number;
-  viewYaw: number | null;
   /** 탑승 연출처럼 조작과 물리를 끄고 자세를 직접 정한다 */
   pose(dt: number, position: THREE.Vector3, yaw: number, clip: PilotClip, timeScale?: number): void;
   readonly yaw: number;
@@ -127,7 +125,6 @@ export async function createPilot(onProgress: (p: number) => void = () => {}): P
     object, position, velocity, state,
     height: PILOT_HEIGHT,
     viewDistance: 5,
-    viewYaw: null,
     get yaw() { return yaw; },
     enterWorld(next, spawn) {
       world = next;

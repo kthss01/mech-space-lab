@@ -33,7 +33,11 @@ export function createCameraRig(): CameraRig {
 
   const fromAngles = () => orientation.setFromEuler(euler.set(-pitch, yaw + Math.PI, 0));
   const heightOf = (a: MechController) => a.height ?? (a as Partial<Vehicle>).spec?.height ?? MECH_HEIGHT;
-  const distanceOf = (a: MechController) => a.viewDistance ?? Math.max(heightOf(a) * 3, ((a as Partial<Vehicle>).spec?.radius ?? 0) * 3.5);
+  const distanceOf = (a: MechController) => {
+    const spec = (a as Partial<Vehicle>).spec;
+    // 함선은 높이보다 길이가 훨씬 길어 더 멀리서 본다
+    return a.viewDistance ?? (spec?.kind === 'ship' ? THREE.MathUtils.clamp(spec.radius * 6.5, 45, 60) : Math.max(heightOf(a) * 3, (spec?.radius ?? 0) * 3.5));
+  };
   const getFocus = (a: MechController) => focus.copy(a.position).setY(a.position.y + height / 2);
   /** 대상의 윗몸이 화면 중앙보다 약간 아래에 오도록 시점을 위로 올리는 높이 */
   const lift = () => height * 0.25 + distance * 0.09;
@@ -80,7 +84,6 @@ export function createCameraRig(): CameraRig {
           .normalize();
       } else {
         yaw -= input.look.x;
-        if (mech.viewYaw != null) yaw += Math.atan2(Math.sin(mech.viewYaw - yaw), Math.cos(mech.viewYaw - yaw)) * damp(2.2, dt);
         pitch = THREE.MathUtils.clamp(pitch + input.look.y, -0.9, 1.35);
         fromAngles();
       }

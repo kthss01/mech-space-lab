@@ -122,6 +122,7 @@ export function createHud() {
       targetLand.hidden = !data.target.landable;
     }
 
+    el.classList.toggle('cinematic', !!data.cinematic);
     prompt.set(data.prompt);
     board.set(data.board ?? null);
 

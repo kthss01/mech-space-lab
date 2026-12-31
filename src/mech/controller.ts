@@ -39,6 +39,17 @@ export async function createMech(spec: VehicleSpec, onProgress: (p: number) => v
   const animator = createAnimator(model.root, model.clips, MECH_CLIPS, HATCH_CLIP);
   const thrusters = createThrusters(holder, model.thrusters, spec.height / 8);
 
+  // 전원에 따라 밝기를 바꿀 발광 재질
+  const glows = new Map<THREE.MeshStandardMaterial, number>();
+  model.root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (m instanceof THREE.MeshStandardMaterial && (m.emissiveMap || m.emissive.getHex())) glows.set(m, m.emissiveIntensity);
+    }
+  });
+  let power = 1;
+  let rising = false;
+
   const position = object.position;
   const velocity = new THREE.Vector3();
   const state: MechState = { mode: 'space', grounded: false, boosting: false, throttle: 0, speed: 0, altitude: null, boostFuel: 1, clip: 'Idle' };
@@ -264,6 +275,13 @@ export async function createMech(spec: VehicleSpec, onProgress: (p: number) => v
       const fast = state.mode === 'space' ? space.cruise * 0.5 : air.cruise * 0.71;
       clip = speed > (state.clip === 'Fly' ? fast * 0.75 : fast) ? 'Fly' : 'Hover';
     }
+    if (rising) {
+      // 한 번 몸을 낮췄다가 일으킨다
+      state.clip = 'Land';
+      animator.seek('Land', 0.04 + power * 0.96);
+      animator.update(dt);
+      return;
+    }
     state.clip = clip;
     animator.play(clip, timeScale);
     animator.update(dt);
@@ -282,6 +300,15 @@ export async function createMech(spec: VehicleSpec, onProgress: (p: number) => v
     height: spec.height,
     setHatch(open) {
       animator.setOverlay(open);
+    },
+    setPower(level) {
+      rising = level > 0 && level < 1 && (rising || level > power);
+      power = level;
+      // 눈과 표시등은 깜박이며 켜지고, 정상 밝기보다 잠깐 밝아졌다가 가라앉는다
+      const lit = THREE.MathUtils.smoothstep(level, 0.25, 0.7);
+      const flicker = rising && level > 0.25 && level < 0.5 && Math.sin(level * 160) < 0 ? 0.25 : 1;
+      const surge = rising ? 1 + 1.2 * Math.sin(Math.PI * THREE.MathUtils.clamp((level - 0.55) / 0.45, 0, 1)) : 1;
+      for (const [m, base] of glows) m.emissiveIntensity = base * (0.08 + 0.92 * lit * flicker * surge);
     },
     enterWorld(next, spawn) {
       world = next;

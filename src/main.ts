@@ -4,7 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Input } from './core/input';
-import type { Destination, HudMarker, World } from './core/types';
+import type { Destination, HudMarker, InputState, LaunchDeck, World } from './core/types';
 import { createTravel, groundSpawn, orbitSpawn } from './game/travel';
 import { createCameraRig } from './mech';
 import { createCrew, createPilot, footSpawn } from './pilot';
@@ -39,8 +39,28 @@ async function start(): Promise<void> {
   const rig = createCameraRig();
 
   const renderPass = new RenderPass(new THREE.Scene(), rig.camera);
-  const trip = createTravel({ renderer, rig, ui, actor: () => crew.actor, onWorld: (w) => { renderPass.scene = w.scene; crew.enter(w); } });
+  const trip = createTravel({ renderer, rig, ui, actor: () => crew.actor, onWorld: (w) => { renderPass.scene = w.scene; crew.enter(w); burstOut(); } });
   const { travel } = trip;
+
+  /** 진행 중인 사출 연출. 우주로 바뀔 때까지 기체와 카메라는 사출기가 움직인다 */
+  let deck: LaunchDeck | null = null;
+  /** 우주로 튀어나온 직후. 화면 전환이 끝나기 전에도 기체를 앞으로 날린다 */
+  let bursting = false;
+  /** 사출기가 기지를 벗어나게 하면 흰 섬광 속에서 우주로 넘어간다 */
+  async function leaveBase(): Promise<void> {
+    ui.setFadeStyle('flash');
+    await travel('space', orbitSpawn(trip.world.id), '');
+    ui.setFadeStyle('normal');
+    bursting = false;
+  }
+  function burstOut(): void {
+    if (!deck || !crew.vehicle) return;
+    // 진입 직후 카메라는 기체의 기수 방향을 본다
+    rig.camera.getWorldDirection(crew.vehicle.velocity).multiplyScalar(deck.exitSpeed);
+    deck = null;
+    bursting = true;
+  }
+  const burstInput = (s: InputState): InputState => ({ ...s, move: { x: 0, y: 1 }, boost: true, brake: false });
 
   ui.setLoading(0.8, '우주 생성 중');
   const first = params.get('world');
@@ -107,9 +127,25 @@ async function start(): Promise<void> {
 
     const travelling = trip.busy;
     const world = trip.world;
-    if (!travelling) crew.update(dt, state, rig.camera);
+    let filming = crew.busy;
+    if (deck) {
+      if (state.pressed.board) {
+        // 사출기의 건너뛰기는 Space 키 이벤트를 듣는다. 터치 버튼(G)도 같은 길로 보낸다
+        for (const type of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(type, { code: 'Space' }));
+      }
+      if (!travelling && deck.update(dt)) void leaveBase();
+    } else {
+      if (!travelling) crew.update(dt, state, rig.camera);
+      else if (bursting) crew.update(dt, burstInput(state), rig.camera);
+      if (crew.busy) crew.shoot(dt, rig.camera);
+      else {
+        // 연출이 끝나면 조종 대상의 뒤로 끊어서 돌아온다
+        if (filming) rig.snap(crew.actor, crew.heading);
+        rig.update(dt, state, crew.actor, world);
+      }
+    }
+    filming = crew.busy || !!deck;
     const actor = crew.actor;
-    rig.update(dt, state, actor, world);
     world.update(dt, actor.position, rig.camera);
 
     let nearest: Destination | null = null;
@@ -120,10 +156,18 @@ async function start(): Promise<void> {
     const landable = !!nearest?.surface && near < (nearest.landingRange ?? 0);
 
     let prompt: string | null = null;
-    if (!travelling && !crew.busy) {
+    if (!travelling && !filming) {
       if (world.kind === 'space' && nearest && landable) {
         prompt = `F — ${nearest.name} 착륙`;
         if (state.pressed.interact) void travel(nearest.surface!, null, `${nearest.name} 진입`);
+      } else if (crew.vehicle && world.launch?.ready(crew.vehicle)) {
+        prompt = 'F — 사출';
+        if (state.pressed.interact) {
+          deck = world.launch;
+          deck.start(crew.vehicle, rig.camera);
+          filming = true;
+          prompt = null;
+        }
       } else if (world.kind === 'surface') {
         prompt = actor.state.mode === 'air' ? 'F — 궤도로 이탈' : null;
         const leaving = (actor.state.altitude ?? 0) > world.exitAltitude;
@@ -133,8 +177,9 @@ async function start(): Promise<void> {
 
     const crewHud = crew.hud();
     if (travelling) crewHud.board = null;
+    else if (deck) crewHud.board = 'G — 건너뛰기';
     touch?.update(actor.state, prompt, crewHud);
-    if (!touch && !prompt && !crewHud.board && !travelling && !crew.busy && document.pointerLockElement !== canvas) {
+    if (!touch && !prompt && !crewHud.board && !travelling && !filming && document.pointerLockElement !== canvas) {
       prompt = '화면을 클릭하면 마우스로 시점을 돌립니다';
     }
 
@@ -146,6 +191,7 @@ async function start(): Promise<void> {
       prompt,
       fps,
       ...crewHud,
+      cinematic: filming,
     });
     composer.render(dt);
   }

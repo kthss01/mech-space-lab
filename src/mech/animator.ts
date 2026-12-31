@@ -73,6 +73,11 @@ export function createAnimator<T extends string>(root: THREE.Object3D, clips: TH
       }
       next.timeScale = timeScale;
     },
+    /** 진행도 0..1로 클립의 한 순간을 직접 고른다 */
+    seek(name: T, t: number): void {
+      this.play(name, 0);
+      if (current) current.time = THREE.MathUtils.clamp(t, 0, 0.999) * current.getClip().duration;
+    },
     /** 겹쳐 재생하는 클립의 진행도 */
     setOverlay(t: number): void {
       if (cover) cover.time = THREE.MathUtils.clamp(t, 0, 1) * cover.getClip().duration;
