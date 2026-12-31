@@ -1,0 +1,110 @@
+/* 무기 조준점, 표적 표시, 무기 창, 터치 버튼. 색은 .ui-root의 변수를 쓴다 */
+.wp-root { position: absolute; inset: 0; pointer-events: none; }
+
+/* 조준점: 화면 중앙 */
+.wp-cross { position: absolute; left: 50%; top: 50%; --gap: 10px; }
+.wp-cross i, .wp-cross b { position: absolute; background: var(--text); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); }
+.wp-cross b { left: -1.5px; top: -1.5px; width: 3px; height: 3px; border-radius: 50%; }
+.wp-cross i:nth-child(1) { left: -1px; bottom: var(--gap); width: 2px; height: 8px; }
+.wp-cross i:nth-child(2) { left: -1px; top: var(--gap); width: 2px; height: 8px; }
+.wp-cross i:nth-child(3) { top: -1px; right: var(--gap); width: 8px; height: 2px; }
+.wp-cross i:nth-child(4) { top: -1px; left: var(--gap); width: 8px; height: 2px; }
+.wp-cross[data-weapon='cannon'] i { border-radius: 2px; transform-origin: center; }
+.wp-cross[data-weapon='cannon'] i:nth-child(1), .wp-cross[data-weapon='cannon'] i:nth-child(2) { left: -5px; width: 10px; height: 2px; }
+.wp-cross[data-weapon='cannon'] i:nth-child(3), .wp-cross[data-weapon='cannon'] i:nth-child(4) { top: -5px; width: 2px; height: 10px; }
+/* 미사일: 네 모서리 꺾쇠 */
+.wp-cross[data-weapon='missile'] i {
+  width: 10px;
+  height: 10px;
+  background: none;
+  box-shadow: none;
+  border: 0 solid var(--accent);
+  filter: drop-shadow(0 0 1px #000);
+}
+.wp-cross[data-weapon='missile'] i:nth-child(1) { left: auto; top: auto; right: var(--gap); bottom: var(--gap); border-width: 2px 0 0 2px; }
+.wp-cross[data-weapon='missile'] i:nth-child(2) { right: auto; top: auto; left: var(--gap); bottom: var(--gap); border-width: 2px 2px 0 0; }
+.wp-cross[data-weapon='missile'] i:nth-child(3) { left: auto; bottom: auto; right: var(--gap); top: var(--gap); border-width: 0 0 2px 2px; }
+.wp-cross[data-weapon='missile'] i:nth-child(4) { right: auto; bottom: auto; left: var(--gap); top: var(--gap); border-width: 0 2px 2px 0; }
+
+/* 명중 표시 */
+.wp-hit { position: absolute; left: 50%; top: 50%; opacity: 0; }
+.wp-hit.on { opacity: 1; }
+.wp-hit i { position: absolute; left: -11px; top: -1px; width: 22px; height: 2px; background: var(--warn); transform: rotate(45deg); }
+.wp-hit i + i { transform: rotate(-45deg); }
+
+/* 표적 표시: 원점이 화면 좌표 */
+.wp-marker { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.wp-marker.locked::before {
+  content: '';
+  position: absolute;
+  left: -17px;
+  top: -17px;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--warn);
+  transform: rotate(45deg);
+  filter: drop-shadow(0 0 2px #000);
+}
+.wp-marker span { position: absolute; bottom: 28px; transform: translateX(-50%); font-size: 0.75em; color: var(--warn); white-space: nowrap; text-shadow: 0 0 3px #000; }
+.wp-hp { position: absolute; left: -22px; top: 28px; width: 44px; height: 4px; background: rgba(0, 0, 0, 0.6); }
+.wp-hp i { display: block; height: 100%; background: var(--warn); transform-origin: left; }
+
+/* 무기 창 */
+.wp-panel { position: absolute; left: 50%; bottom: 1.25em; transform: translateX(-50%); display: flex; gap: 0.35em; }
+.wp-slot {
+  width: 7.2em;
+  padding: 0.35em 0.55em 0.5em;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--bg);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.wp-slot.active { border-color: var(--accent); color: var(--text); }
+.wp-name { display: block; font-size: 0.75em; white-space: nowrap; }
+.wp-value { display: block; font-size: 1.15em; font-weight: 600; line-height: 1.25; white-space: nowrap; }
+.wp-bar { height: 4px; margin-top: 0.3em; background: rgba(190, 200, 180, 0.16); overflow: hidden; }
+.wp-bar i { display: block; height: 100%; background: currentColor; transform-origin: left; }
+.wp-slot.blocked .wp-value { color: var(--warn); }
+.wp-slot.blocked .wp-bar i { background: var(--warn); }
+.wp-hint { position: absolute; left: 50%; bottom: calc(100% + 0.35em); transform: translateX(-50%); font-size: 0.72em; color: var(--muted); white-space: nowrap; text-shadow: 0 0 3px #000; }
+
+@media (max-width: 1000px) {
+  .wp-panel { bottom: 12em; }
+}
+
+/* 터치: 무기 창은 위 가운데, 버튼은 기존 버튼을 피해 둔다 */
+.touch .wp-panel { top: 176px; bottom: auto; font-size: 11px; }
+.touch .wp-slot { width: 7em; }
+.touch .wp-hint { display: none; }
+.wp-touch {
+  position: absolute;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: calc(176px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: 64px 84px;
+  grid-template-rows: 44px 44px;
+  gap: 8px;
+}
+.wp-button {
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.wp-button.on { border-color: var(--accent); background: rgba(217, 166, 72, 0.35); }
+.wp-fire { grid-area: 1 / 2 / 3 / 3; border-radius: 50%; border-color: var(--warn); height: 84px; align-self: center; }
+@media (orientation: landscape) {
+  .touch .wp-panel { top: 10px; }
+  .wp-touch { right: calc(max(20px, env(safe-area-inset-right)) + 152px); bottom: calc(28px + env(safe-area-inset-bottom)); }
+}
