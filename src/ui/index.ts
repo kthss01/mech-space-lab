@@ -1,4 +1,4 @@
-import type { GameUi } from '../core/types';
+import type { GameUi, WorldId } from '../core/types';
 import { controlList } from './controls';
 import { h, setText } from './dom';
 import { createHud } from './hud';
@@ -36,12 +36,12 @@ export function createUi(root: HTMLElement): GameUi {
     },
     waitForStart() {
       waiting = true;
-      return new Promise<void>((resolve) => {
-        const screen = createStartScreen(() => {
+      return new Promise<WorldId>((resolve) => {
+        const screen = createStartScreen((place) => {
           waiting = false;
           screen.remove();
           enterGame();
-          resolve();
+          resolve(place);
         });
         loading.el.remove();
         root.append(screen);

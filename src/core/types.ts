@@ -4,8 +4,11 @@ import type * as THREE from 'three';
  * 모듈 사이의 공통 계약.
  * 단위: 1 = 1m, Y가 위, 메카의 정면은 로컬 +Z, 메카 원점은 두 발 사이 바닥이다.
  */
-export type WorldId = 'space' | 'rocky' | 'desert';
-export type SurfaceId = Exclude<WorldId, 'space'>;
+export type WorldId = 'space' | 'rocky' | 'desert' | 'base';
+/** 행성 지표 */
+export type SurfaceId = 'rocky' | 'desert';
+/** 우주에서 들어갈 수 있는 장소. base는 우주 기지 내부 격납고다 */
+export type LandingId = SurfaceId | 'base';
 export type ControlMode = 'ground' | 'air' | 'space';
 
 export const MECH_HEIGHT = 8;
@@ -31,8 +34,20 @@ export interface InputState {
   roll: number;
   boost: boolean;
   brake: boolean;
+  /** 발사(마우스 왼쪽), 조준(마우스 오른쪽) */
+  fire: boolean;
+  aim: boolean;
   /** 이번 프레임에 막 눌린 동작 */
-  pressed: { jump: boolean; interact: boolean; toggleFlight: boolean; help: boolean };
+  pressed: {
+    jump: boolean;
+    interact: boolean;
+    toggleFlight: boolean;
+    help: boolean;
+    /** 탑승·하차(G) */
+    board: boolean;
+    /** 무기 교체(R) */
+    switchWeapon: boolean;
+  };
 }
 
 export interface SpawnPoint {
@@ -49,10 +64,24 @@ export interface Destination {
   position: THREE.Vector3;
   radius: number;
   /** 착륙 가능한 천체면 이동할 지상 월드 */
-  surface?: SurfaceId;
+  surface?: LandingId;
   /** 표면에서 이 거리 안이면 착륙할 수 있다 */
   landingRange?: number;
   color: number;
+}
+
+/** 무기에 맞을 수 있는 대상(구 판정) */
+export interface Damageable {
+  readonly position: THREE.Vector3;
+  readonly radius: number;
+  readonly alive: boolean;
+  hit(damage: number, point: THREE.Vector3): void;
+}
+
+export interface ParkingSpot {
+  /** src/vehicles/registry.ts의 id */
+  vehicle: string;
+  at: SpawnPoint;
 }
 
 export interface World {
@@ -66,6 +95,10 @@ export interface World {
   /** 지상 월드에서 이 고도를 넘으면 우주로 나간다 */
   readonly exitAltitude: number;
   readonly destinations: readonly Destination[];
+  /** 무기에 맞는 대상 */
+  readonly targets?: readonly Damageable[];
+  /** 주차된 탑승물의 자리. 조종사가 걸어가서 탈 수 있다 */
+  readonly parking?: readonly ParkingSpot[];
   /** 지형 높이. 우주에서는 null */
   groundHeight(x: number, z: number): number | null;
   /** 지형 외의 충돌체(행성, 정거장, 큰 바위)에서 position을 밀어낸다. 접촉 법선 또는 null */
@@ -98,6 +131,45 @@ export interface MechController {
   enterWorld(world: World, spawn: SpawnPoint): void;
   update(dt: number, input: InputState, camera: THREE.Camera): void;
 }
+
+/** 탈 수 있는 기체의 크기와 성능. 값은 src/vehicles/registry.ts에 모은다 */
+export interface VehicleSpec {
+  id: string;
+  name: string;
+  description: string;
+  kind: 'mech' | 'ship';
+  /** public/models/ 아래 GLB 파일 이름 */
+  file: string;
+  /** 원점(바닥)부터 꼭대기까지의 높이(m) */
+  height: number;
+  /** 지상 충돌 반지름(m) */
+  radius: number;
+  /** 속도(m/s). 함선은 ground가 없다 */
+  ground?: { walk: number; run: number; walkClip: number; runClip: number; jumpHeight: number };
+  air: { cruise: number; boost: number };
+  space: { cruise: number; boost: number };
+}
+
+/** 조종 가능한 기체. 메카와 함선이 모두 이 형태를 따른다 */
+export interface Vehicle extends MechController {
+  readonly spec: VehicleSpec;
+  /** 조종석 해치. 1이면 완전히 열림 */
+  setHatch(open: number): void;
+}
+
+/**
+ * 탑승용 소켓 노드 이름(GLB의 빈 노드, 로컬 +Z가 바라보는 방향).
+ * BOARD: 조종사가 올라타기 시작하는 바닥 지점, SEAT: 앉은 조종사의 엉덩이 위치.
+ * 해치를 여닫는 동작은 1회 재생 클립 HATCH_CLIP이다(0초 닫힘, 끝 열림).
+ */
+export const BOARD_SOCKET = 'SOCKET_Board';
+export const SEAT_SOCKET = 'SOCKET_Seat';
+export const HATCH_CLIP = 'Hatch';
+
+/** 무기를 붙이는 소켓. 없는 소켓의 무기는 생략한다 */
+export const WEAPON_SOCKETS = ['SOCKET_HandR', 'SOCKET_HandL', 'SOCKET_ShoulderR', 'SOCKET_ShoulderL'] as const;
+/** 총구 노드의 접두사. 로컬 -Y가 발사 방향이다 */
+export const MUZZLE_PREFIX = 'FX_Muzzle';
 
 export interface CameraRig {
   readonly camera: THREE.PerspectiveCamera;
@@ -133,8 +205,8 @@ export interface HudData {
 export interface GameUi {
   /** 로딩 진행률 0..1 */
   setLoading(progress: number, label: string): void;
-  /** 시작 화면을 보여 주고 사용자가 시작을 누르면 완료된다 */
-  waitForStart(): Promise<void>;
+  /** 시작 화면을 보여 주고 사용자가 고른 출발 장소를 돌려준다 */
+  waitForStart(): Promise<WorldId>;
   update(data: HudData): void;
   /** 월드 전환용 화면 가림. 애니메이션이 끝나면 완료된다 */
   fade(to: 'in' | 'out', label?: string): Promise<void>;

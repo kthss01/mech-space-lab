@@ -1,5 +1,7 @@
 import { controlList } from './controls';
 import { h, setText } from './dom';
+import { isTouchDevice } from './touch';
+import type { WorldId } from '../core/types';
 
 const TITLE = 'Mech Space Lab';
 
@@ -30,26 +32,33 @@ export function createLoadingScreen() {
   };
 }
 
-export function createStartScreen(onStart: () => void): HTMLElement {
-  // 터치 전용 기기는 게임 조작이 불가능하므로 안내만 보여 준다
-  const touchOnly = matchMedia('(hover: none) and (pointer: coarse)').matches;
-  const intro = h('p', 'ui-intro', '아스트라 VX-01을 조종해 우주와 행성 지표를 탐험합니다.');
-  const panel = h('div', 'ui-start-panel', h('h1', '', TITLE), intro);
+const PLACES: [WorldId, string][] = [
+  ['space', '우주 비행'],
+  ['rocky', '카르곤 지상'],
+  ['desert', '사하르 지상'],
+];
 
-  if (touchOnly) {
-    panel.append(
-      h('p', 'ui-notice', '게임을 하려면 키보드와 마우스가 필요합니다. PC에서 접속해 주세요. 이 기기에서는 모델 갤러리를 볼 수 있습니다.'),
-      galleryLink(),
-    );
-  } else {
-    const button = h('button', 'ui-button', '시작');
+export function createStartScreen(onStart: (place: WorldId) => void): HTMLElement {
+  const buttons = PLACES.map(([place, label], i) => {
+    const button = h('button', i === 0 ? 'ui-button' : 'ui-button ui-button-alt', label);
     button.type = 'button';
     button.addEventListener('click', () => {
       button.blur();
-      onStart();
+      onStart(place);
     });
-    panel.append(h('div', 'ui-actions', button, galleryLink()), h('h2', '', '조작법'), controlList());
-    requestAnimationFrame(() => button.focus());
+    return button;
+  });
+  const panel = h('div', 'ui-start-panel',
+    h('h1', '', TITLE),
+    h('p', 'ui-intro', '아스트라 VX-01을 직접 조종합니다. 출발할 곳을 고르세요. 어디서든 다른 행성으로 날아갈 수 있습니다.'),
+    h('div', 'ui-actions ui-places', ...buttons),
+    galleryLink(),
+  );
+  if (isTouchDevice()) {
+    panel.append(h('p', 'ui-notice', '왼쪽 스틱으로 이동하고, 빈 곳을 끌어 시점을 돌립니다. 두 손가락으로 확대·축소합니다.'));
+  } else {
+    panel.append(h('h2', '', '조작법'), controlList());
+    requestAnimationFrame(() => buttons[0].focus());
   }
   return h('div', 'ui-screen ui-start', panel);
 }

@@ -116,3 +116,5 @@ body {
   .g-field input[type='range'] { height: 44px; }
   .g-field select { font-size: 16px; }
 }
+
+.g-drive { display: inline-flex; align-items: center; border-color: var(--accent); color: var(--text); text-decoration: none; }

@@ -9,6 +9,7 @@ export class Input {
   private lookX = 0;
   private lookY = 0;
   private wheel = 0;
+  private stick = { x: 0, y: 0 };
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener('keydown', (e) => {
@@ -19,16 +20,41 @@ export class Input {
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
-    canvas.addEventListener('click', () => this.lock());
+    canvas.addEventListener('click', (e) => { if ((e as PointerEvent).pointerType !== 'touch') this.lock(); });
     let dragging = false;
     canvas.addEventListener('pointerdown', () => (dragging = true));
     window.addEventListener('pointerup', () => (dragging = false));
+    // 시점이 잠긴 동안의 마우스 버튼은 무기 입력이다. 잠금용 첫 클릭으로는 발사되지 않는다
+    window.addEventListener('mousedown', (e) => { if (document.pointerLockElement === canvas) this.setKey(`Mouse${e.button}`, true); });
+    window.addEventListener('mouseup', (e) => this.setKey(`Mouse${e.button}`, false));
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('pointermove', (e) => {
       if (document.pointerLockElement !== canvas && !dragging) return;
       this.lookX += e.movementX * LOOK_SPEED;
       this.lookY += e.movementY * LOOK_SPEED;
     });
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel += e.deltaY / 100; }, { passive: false });
+  }
+
+  /** 터치 버튼이 키를 대신 누른다 */
+  setKey(code: string, down: boolean): void {
+    if (down && !this.keys.has(code)) this.justPressed.add(code);
+    if (down) this.keys.add(code);
+    else this.keys.delete(code);
+  }
+
+  setStick(x: number, y: number): void {
+    this.stick.x = x;
+    this.stick.y = y;
+  }
+
+  addLook(x: number, y: number): void {
+    this.lookX += x;
+    this.lookY += y;
+  }
+
+  addZoom(amount: number): void {
+    this.wheel += amount;
   }
 
   lock(): void {
@@ -49,18 +75,25 @@ export class Input {
     const axis = (pos: string[], neg: string[]) =>
       Number(pos.some((k) => this.keys.has(k))) - Number(neg.some((k) => this.keys.has(k)));
     const state: InputState = {
-      move: { x: axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']), y: axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) },
+      move: {
+        x: axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']) || this.stick.x,
+        y: axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) || this.stick.y,
+      },
       look: { x: this.lookX, y: this.lookY },
       zoom: this.wheel,
       vertical: axis(['Space'], ['KeyC']),
       roll: axis(['KeyE'], ['KeyQ']),
       boost: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'),
       brake: this.keys.has('KeyX'),
+      fire: this.keys.has('Mouse0'),
+      aim: this.keys.has('Mouse2'),
       pressed: {
         jump: this.justPressed.has('Space'),
         interact: this.justPressed.has('KeyF'),
         toggleFlight: this.justPressed.has('KeyV'),
         help: this.justPressed.has('KeyH'),
+        board: this.justPressed.has('KeyG'),
+        switchWeapon: this.justPressed.has('KeyR'),
       },
     };
     this.lookX = this.lookY = this.wheel = 0;

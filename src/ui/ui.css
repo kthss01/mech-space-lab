@@ -184,8 +184,72 @@
 .ui-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-underline-offset: 0.25em; }
 .ui-link:hover { color: var(--accent); }
 
-/* 좁은 화면(터치 안내) */
+.ui-places { gap: 0.6em; margin-bottom: 0.75em; }
+.ui-places .ui-button { min-width: 7.5em; padding: 0.5em 1em; }
+.ui-button-alt { background: transparent; color: var(--text); }
+.ui-button-alt:hover { background: rgba(217, 166, 72, 0.2); }
+
+/* 터치 조종 */
+.ui-touch { position: absolute; inset: 0; user-select: none; -webkit-user-select: none; }
+.ui-touch-look { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+.ui-stick {
+  position: absolute;
+  left: max(20px, env(safe-area-inset-left));
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  width: 132px;
+  height: 132px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: rgba(12, 16, 18, 0.4);
+  pointer-events: auto;
+  touch-action: none;
+}
+.ui-stick i { position: absolute; left: 38px; top: 38px; width: 54px; height: 54px; border-radius: 50%; background: rgba(226, 229, 220, 0.6); }
+.ui-touch-buttons {
+  position: absolute;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: 64px 64px;
+  gap: 10px;
+}
+.ui-touch-button {
+  height: 60px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  pointer-events: auto;
+  touch-action: none;
+}
+.ui-touch-button.on { border-color: var(--accent); background: rgba(217, 166, 72, 0.35); }
+.ui-touch-action {
+  position: absolute;
+  left: 50%;
+  bottom: calc(190px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  height: 48px;
+  padding: 0 20px;
+  border-color: var(--accent);
+  white-space: nowrap;
+}
+.touch .ui-hud { font-size: 11px; }
+.touch .ui-prompt, .touch .ui-system-foot, .touch .ui-target-desc { display: none; }
+.touch .ui-location, .touch .ui-flight { left: 10px; }
+.touch .ui-target, .touch .ui-system { right: 10px; width: 14em; }
+.touch .ui-location, .touch .ui-target { top: 10px; }
+.touch .ui-flight, .touch .ui-system { top: 92px; bottom: auto; }
+.touch .ui-flight { grid-template-columns: 5.5em 6.5em; gap: 0.5em; min-height: 0; }
+.touch .ui-value { font-size: 1.7em; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .touch .ui-touch-action { bottom: 28px; }
+}
+
+/* 좁은 화면 */
 @media (max-width: 700px) {
-  .ui-start { background: rgba(7, 9, 12, 0.92); }
+  .ui-start { background: rgba(7, 9, 12, 0.72); }
   .ui-start-panel { width: 100%; }
 }

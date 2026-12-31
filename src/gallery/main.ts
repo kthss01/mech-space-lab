@@ -105,8 +105,16 @@ const statValues = STAT_LABELS.map((label) => {
   return value;
 });
 
+// 갤러리의 모델은 제자리에서만 움직이므로 바로 조종할 수 있는 장소로 연결한다
+const driveLinks = [['우주 비행', 'world=space'], ['카르곤 지상', 'world=rocky&ground=1'], ['사하르 지상', 'world=desert&ground=1']].map(([label, query]) => {
+  const a = h('a', 'g-button g-drive', label);
+  a.href = `${import.meta.env.BASE_URL}?autostart=1&${query}`;
+  return a;
+});
+
 const panelBody = h('div', 'g-panel-body',
   section('모델', modelList, description, renders),
+  section('직접 조종', h('div', 'g-row', ...driveLinks)),
   section('보기',
     h('div', 'g-row', rotateButton, resetButton, wireButton),
     field('재질', viewSelect),
