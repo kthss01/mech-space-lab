@@ -131,6 +131,8 @@ export interface MechController {
   readonly height?: number;
   /** 기본 카메라 거리(m). 없으면 크기에서 정한다 */
   readonly viewDistance?: number;
+  /** 값이 있으면 카메라가 이 방향을 보도록 천천히 돌아간다(지상 전용, 연출용) */
+  readonly viewYaw?: number | null;
   /** 월드 진입: object를 world.scene에 붙이고 위치와 모드를 초기화한다 */
   enterWorld(world: World, spawn: SpawnPoint): void;
   update(dt: number, input: InputState, camera: THREE.Camera): void;

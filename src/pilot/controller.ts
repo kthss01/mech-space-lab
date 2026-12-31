@@ -14,17 +14,18 @@ export type PilotClip = (typeof PILOT_CLIPS)[number];
 
 const RADIUS = 0.4;
 const CENTER_Y = PILOT_HEIGHT / 2;
-const WALK = 2.4;
-const RUN = 6.5;
+const WALK = 2.1;
+const RUN = 6;
 /** 발이 미끄러지지 않는 클립 원래의 이동 속도(m/s). assets/pilot/scripts/rig.py의 보폭과 주기에서 나온다 */
-const WALK_CLIP = 1.72;
-const RUN_CLIP = 4.6;
+const WALK_CLIP = 1.55;
+const RUN_CLIP = 5.05;
 const JUMP_HEIGHT = 1.5;
 
 const UP = new THREE.Vector3(0, 1, 0);
 
 export interface Pilot extends MechController {
   viewDistance: number;
+  viewYaw: number | null;
   /** 탑승 연출처럼 조작과 물리를 끄고 자세를 직접 정한다 */
   pose(dt: number, position: THREE.Vector3, yaw: number, clip: PilotClip, timeScale?: number): void;
   readonly yaw: number;
@@ -126,6 +127,7 @@ export async function createPilot(onProgress: (p: number) => void = () => {}): P
     object, position, velocity, state,
     height: PILOT_HEIGHT,
     viewDistance: 5,
+    viewYaw: null,
     get yaw() { return yaw; },
     enterWorld(next, spawn) {
       world = next;

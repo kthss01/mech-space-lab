@@ -8,7 +8,7 @@ import { parkingSpots } from './parking';
 import { createPoints, readPoints } from './sockets';
 
 /** 탑승 지점이나 기체 외곽에서 이 거리 안이면 탈 수 있다(m) */
-const REACH = 2.5;
+const REACH = 3;
 const HATCH_SPEED = 1.6;
 const NOTICE_TIME = 2.6;
 
@@ -154,6 +154,7 @@ export function createCrew(pilot: Pilot, first: Vehicle) {
       world = next;
       parked.length = 0;
       nearest = null;
+      noticeTime = 0;
       for (const spot of parkingSpots(next)) {
         void load(spot.vehicle).then((v) => {
           // 불러오는 사이에 월드가 바뀌었거나 이미 타고 온 기체면 세우지 않는다

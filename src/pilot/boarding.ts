@@ -12,6 +12,8 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (t: number) => THREE.MathUtils.clamp(t, 0, 1);
 /** 오르내리는 조종사와 기체가 함께 보이는 카메라 거리 */
 const rideDistance = (v: Vehicle) => Math.max(7, v.spec.height * 1.15);
+/** Hang 자세에서 줄은 몸 앞 이만큼 떨어져 있다(m) */
+const CABLE_AHEAD = 0.28;
 const turn = (from: number, to: number, t: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * t;
 
 /** 조종사가 기체에 타고 내리는 연출. 한 번에 하나만 진행한다 */
@@ -33,14 +35,14 @@ export function createBoarding(pilot: Pilot) {
   let startYaw = 0;
   let footDistance = 5;
 
-  /** 해치 앞에 섰을 때 발의 위치와 줄이 매달리는 지점을 갱신한다 */
+  /** 해치 앞에 섰을 때 발의 위치와 승강 팔이 나오는 지점을 갱신한다 */
   function refresh(): void {
     readPoints(vehicle!, world!, points);
     seated.copy(points.seat).y -= SIT_HIP;
     lip.copy(points.seat).addScaledVector(points.facing, 0.95);
     lip.y -= 0.35;
-    anchor.copy(points.seat).addScaledVector(points.facing, 0.75);
-    anchor.y += 1.75;
+    anchor.copy(points.seat);
+    anchor.y += 1.9;
   }
 
   /** 바닥(0)에서 해치 앞(1)까지. 위로 먼저 오른 뒤 안쪽으로 당겨져 다리와 부딪히지 않는다 */
@@ -69,6 +71,7 @@ export function createBoarding(pilot: Pilot) {
     cable.object.visible = false;
     cable.object.removeFromParent();
     pilot.viewDistance = footDistance;
+    pilot.viewYaw = null;
     vehicle = null;
   }
 
@@ -110,7 +113,7 @@ export function createBoarding(pilot: Pilot) {
           at.lerpVectors(start, points.board, t);
           at.y = world.groundHeight(at.x, at.z) ?? THREE.MathUtils.lerp(start.y, points.board.y, t);
           const heading = Math.atan2(points.board.x - start.x, points.board.z - start.z);
-          pilot.pose(dt, at, turn(turn(startYaw, heading, clamp01(t * 5)), inYaw, smooth(clamp01((t - 0.75) * 4))), 'Walk', WALK_SPEED / 1.72);
+          pilot.pose(dt, at, turn(turn(startYaw, heading, clamp01(t * 5)), inYaw, smooth(clamp01((t - 0.75) * 4))), 'Walk', WALK_SPEED / 1.55);
           k = 0;
         } else if (time < ready + liftTime) {
           k = smooth(clamp01((time - ready) / liftTime));
@@ -130,6 +133,8 @@ export function createBoarding(pilot: Pilot) {
         }
       } else {
         const open = 0.8;
+        // 기체에 가리지 않게 카메라를 조종사 뒤로 돌린다
+        pilot.viewYaw = inYaw;
         const out = open + enter;
         if (time < open) {
           k = 1;
@@ -155,6 +160,8 @@ export function createBoarding(pilot: Pilot) {
       if (lifted) {
         // 걷는 동안에는 줄이 먼저 내려온다
         ride(boarding && time < walkTime ? 1 - smooth(clamp01((time / walkTime - 0.3) / 0.6)) : k);
+        at.x += Math.sin(inYaw) * CABLE_AHEAD;
+        at.z += Math.cos(inYaw) * CABLE_AHEAD;
         cable.place(anchor, at, inYaw);
       }
       return false;

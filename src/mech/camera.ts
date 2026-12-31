@@ -80,6 +80,7 @@ export function createCameraRig(): CameraRig {
           .normalize();
       } else {
         yaw -= input.look.x;
+        if (mech.viewYaw != null) yaw += Math.atan2(Math.sin(mech.viewYaw - yaw), Math.cos(mech.viewYaw - yaw)) * damp(2.2, dt);
         pitch = THREE.MathUtils.clamp(pitch + input.look.y, -0.9, 1.35);
         fromAngles();
       }
