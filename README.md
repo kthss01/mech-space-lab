@@ -40,6 +40,7 @@ npm run dev
 | `src/world/` | 우주, 행성, 정거장, 지표 |
 | `src/ui/`, `src/gallery/` | HUD, 모델 갤러리 |
 | `assets/mech/` | 메카 원본과 생성 스크립트 (`.blend`, `.fbx`, PNG 텍스처는 Git LFS) |
+| `assets/mechs/` | 카펠라·돌멘·볼란스의 부품 정의와 원본 |
 | `public/models/` | 웹용으로 최적화한 GLB |
 
 Blender 설치와 모델 제작 방법은 [docs/setup.md](docs/setup.md)에 있다.
