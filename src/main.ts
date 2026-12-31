@@ -9,6 +9,7 @@ import { createTravel, groundSpawn, orbitSpawn } from './game/travel';
 import { createCameraRig, createMech } from './mech';
 import { createUi } from './ui';
 import { createTouchControls, isTouchDevice } from './ui/touch';
+import { createWeapons } from './weapons';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const uiRoot = document.querySelector<HTMLElement>('#ui')!;
@@ -29,6 +30,7 @@ async function start(): Promise<void> {
   ui.setLoading(0.1, '메카 불러오는 중');
   const mech = await createMech((p) => ui.setLoading(0.1 + p * 0.6, '메카 불러오는 중'));
   const rig = createCameraRig();
+  const weapons = createWeapons({ mech, camera: rig.camera, uiRoot, input });
 
   const renderPass = new RenderPass(new THREE.Scene(), rig.camera);
   const trip = createTravel({ renderer, rig, ui, actor: () => mech, onWorld: (w) => { renderPass.scene = w.scene; } });
@@ -96,6 +98,7 @@ async function start(): Promise<void> {
     if (!travelling) mech.update(dt, state, rig.camera);
     rig.update(dt, state, mech, world);
     world.update(dt, mech.position, rig.camera);
+    weapons.update(dt, state, world, started && !travelling);
 
     let nearest: Destination | null = null;
     for (const d of world.destinations) {
@@ -133,7 +136,7 @@ async function start(): Promise<void> {
   }
 
   // 플레이 테스트에서 상태를 읽고 위치를 옮기기 위한 창구
-  Object.assign(window, { __game: { mech, rig, renderer, get world() { return trip.world; }, travel } });
+  Object.assign(window, { __game: { mech, rig, renderer, weapons, get world() { return trip.world; }, travel } });
 
   ui.setLoading(1, '준비 완료');
   renderer.setAnimationLoop(frame);
