@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { THRUSTER_PREFIX } from '../core/types';
+import { MECH_HEIGHT, THRUSTER_PREFIX } from '../core/types';
 import { createFallbackModel } from './fallback';
 
 export interface MechModel {
@@ -10,13 +10,15 @@ export interface MechModel {
   thrusters: THREE.Object3D[];
 }
 
-export async function loadMechModel(onProgress: (p: number) => void): Promise<MechModel> {
+/** public/models/의 GLB를 불러온다. 실패하면 임시 메카를 height에 맞춰 줄여 쓴다 */
+export async function loadModel(file: string, height: number, onProgress: (p: number) => void): Promise<MechModel> {
   let model: Omit<MechModel, 'thrusters'>;
   try {
-    model = await loadGlb(onProgress);
+    model = await loadGlb(file, onProgress);
   } catch (e) {
-    console.warn('mech.glb를 불러오지 못해 임시 메카를 사용한다:', e instanceof Error ? e.message : e);
+    console.warn(`${file}을 불러오지 못해 임시 모델을 사용한다:`, e instanceof Error ? e.message : e);
     model = createFallbackModel();
+    model.root.scale.setScalar(height / MECH_HEIGHT);
   }
   onProgress(1);
 
@@ -34,9 +36,9 @@ export async function loadMechModel(onProgress: (p: number) => void): Promise<Me
   return { ...model, thrusters };
 }
 
-async function loadGlb(onProgress: (p: number) => void): Promise<Omit<MechModel, 'thrusters'>> {
+async function loadGlb(file: string, onProgress: (p: number) => void): Promise<Omit<MechModel, 'thrusters'>> {
   const base = `${import.meta.env.BASE_URL}models/`;
-  const res = await fetch(`${base}mech.glb`);
+  const res = await fetch(`${base}${file}`);
   // 개발 서버는 없는 파일에 HTML을 200으로 돌려줄 수 있다
   if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`모델 없음 (${res.status})`);
 

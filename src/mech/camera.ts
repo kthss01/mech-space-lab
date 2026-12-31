@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { CameraRig, MechController } from '../core/types';
-import { CENTER_Y, damp } from './util';
+import { MECH_HEIGHT, type CameraRig, type MechController, type Vehicle } from '../core/types';
+import { damp } from './util';
 
 const FOV = 60;
 const BOOST_FOV = 76;
@@ -11,8 +11,12 @@ export function createCameraRig(): CameraRig {
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 60000);
   let yaw = 0;
   let pitch = DEFAULT_PITCH; // 양수면 내려다본다
-  let distance = 24;
-  let targetDistance = distance;
+  // 실제 거리 = 대상의 기본 거리 × 사용자가 휠로 정한 배율
+  let base = 24;
+  let zoom = 1;
+  let targetZoom = 1;
+  let distance = base;
+  let height = MECH_HEIGHT;
   let time = 0;
   let shake = 0;
 
@@ -28,9 +32,11 @@ export function createCameraRig(): CameraRig {
   const AXIS_Z = new THREE.Vector3(0, 0, 1);
 
   const fromAngles = () => orientation.setFromEuler(euler.set(-pitch, yaw + Math.PI, 0));
-  const getFocus = (mech: MechController) => focus.copy(mech.position).setY(mech.position.y + CENTER_Y);
-  /** 메카 윗몸이 화면 중앙보다 약간 아래에 오도록 시점을 위로 올리는 높이 */
-  const lift = () => 2 + distance * 0.09;
+  const heightOf = (a: MechController) => a.height ?? (a as Partial<Vehicle>).spec?.height ?? MECH_HEIGHT;
+  const distanceOf = (a: MechController) => a.viewDistance ?? Math.max(heightOf(a) * 3, ((a as Partial<Vehicle>).spec?.radius ?? 0) * 3.5);
+  const getFocus = (a: MechController) => focus.copy(a.position).setY(a.position.y + height / 2);
+  /** 대상의 윗몸이 화면 중앙보다 약간 아래에 오도록 시점을 위로 올리는 높이 */
+  const lift = () => height * 0.25 + distance * 0.09;
 
   function place(): void {
     offset.set(0, lift(), distance).applyQuaternion(orientation);
@@ -44,7 +50,10 @@ export function createCameraRig(): CameraRig {
       yaw = y;
       // 우주에서는 수평으로 시작해야 전진이 곧게 나간다
       pitch = mech.state.mode === 'space' ? 0 : DEFAULT_PITCH;
-      distance = targetDistance;
+      height = heightOf(mech);
+      base = distanceOf(mech);
+      zoom = targetZoom;
+      distance = base * zoom;
       shake = 0;
       fromAngles();
       anchor.copy(getFocus(mech));
@@ -55,8 +64,12 @@ export function createCameraRig(): CameraRig {
     },
     update(dt, input, mech, world) {
       time += dt;
-      targetDistance = THREE.MathUtils.clamp(targetDistance * Math.exp(input.zoom * 0.12), 8, 60);
-      distance += (targetDistance - distance) * damp(10, dt);
+      targetZoom = THREE.MathUtils.clamp(targetZoom * Math.exp(input.zoom * 0.12), 0.34, 2.5);
+      zoom += (targetZoom - zoom) * damp(10, dt);
+      // 타고 내릴 때 대상의 크기가 바뀌어도 화면이 튀지 않게 따라간다
+      base += (distanceOf(mech) - base) * damp(3, dt);
+      height += (heightOf(mech) - height) * damp(3, dt);
+      distance = base * zoom;
 
       if (world.kind === 'space') {
         // 로컬 축 누적 회전: 롤과 전방향 피치가 가능하다
@@ -80,12 +93,13 @@ export function createCameraRig(): CameraRig {
 
       // 지형과 충돌체 속으로 들어가지 않게 밀어낸다
       let pushed = false;
+      const clearance = Math.min(1.5, height * 0.2);
       const ground = world.groundHeight(camera.position.x, camera.position.z);
-      if (ground !== null && camera.position.y < ground + 1.5) {
-        camera.position.y = ground + 1.5;
+      if (ground !== null && camera.position.y < ground + clearance) {
+        camera.position.y = ground + clearance;
         pushed = true;
       }
-      if (world.resolveCollision(camera.position, 1)) pushed = true;
+      if (world.resolveCollision(camera.position, Math.min(1, height * 0.2))) pushed = true;
       if (pushed) {
         camera.up.set(0, 1, 0).applyQuaternion(orientation);
         target.set(0, lift(), 0).applyQuaternion(orientation).add(anchor);
