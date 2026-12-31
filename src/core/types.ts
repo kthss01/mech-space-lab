@@ -84,6 +84,18 @@ export interface ParkingSpot {
   at: SpawnPoint;
 }
 
+/** 기지의 사출기. 기체를 태워 우주로 쏘아 보내는 연출을 맡는다 */
+export interface LaunchDeck {
+  /** 이 기체를 지금 사출할 수 있는지(사출 자리 근처, 지상 상태) */
+  ready(vehicle: Vehicle): boolean;
+  /** 연출 시작. 기체와 카메라를 직접 움직인다 */
+  start(vehicle: Vehicle, camera: THREE.PerspectiveCamera): void;
+  /** 연출을 진행한다. 기지를 벗어나는 순간 true */
+  update(dt: number): boolean;
+  /** 우주에 나타날 때의 초기 속력(m/s) */
+  readonly exitSpeed: number;
+}
+
 export interface World {
   readonly id: WorldId;
   readonly name: string;
@@ -99,6 +111,7 @@ export interface World {
   readonly targets?: readonly Damageable[];
   /** 주차된 탑승물의 자리. 조종사가 걸어가서 탈 수 있다 */
   readonly parking?: readonly ParkingSpot[];
+  readonly launch?: LaunchDeck;
   /** 지형 높이. 우주에서는 null */
   groundHeight(x: number, z: number): number | null;
   /** 지형 외의 충돌체(행성, 정거장, 큰 바위)에서 position을 밀어낸다. 접촉 법선 또는 null */
