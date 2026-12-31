@@ -14,6 +14,8 @@ interface Deps {
   ui: GameUi;
   /** 지금 조종 중인 대상 */
   actor: () => MechController;
+  /** 월드와 함께 그려지므로 셰이더를 미리 준비할 것 */
+  extras: () => THREE.Object3D[];
   /** 화면에 그릴 월드가 바뀌었을 때 */
   onWorld: (world: World) => void;
 }
@@ -87,9 +89,9 @@ const smooth = THREE.MathUtils.smoothstep;
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
 
 /** 월드 생성과 월드 사이의 전환을 맡는다 */
-export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
+export function createTravel({ renderer, rig, ui, actor, extras, onWorld }: Deps) {
   const effects = createEffects();
-  const preparer = createPreparer(renderer, () => actor().object);
+  const preparer = createPreparer(renderer, extras);
   const cruise = createCruise();
   // 로딩 화면에서 지표가 쓰는 큐브맵과 텍스처를 미리 만든다
   prebakeSurfaces(renderer);
@@ -133,6 +135,18 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
     old?.dispose();
     surfaceTime = 0;
     cruise.reset();
+  }
+
+  const focusOf = (id: WorldId) => (id === 'rocky' || id === 'desert' ? new THREE.Vector3(0, 60, 0) : new THREE.Vector3());
+
+  /** 월드를 만들고 셰이더를 병렬로 컴파일한 뒤 돌아온다. 이어서 open을 부르면 멈추지 않고 들어간다 */
+  async function ready(id: WorldId): Promise<void> {
+    const task = preparer.prepare(id, focusOf(id));
+    preparer.hurry();
+    while (!task.ready && !task.cancelled) {
+      preparer.pump(30);
+      await new Promise((r) => setTimeout(r));
+    }
   }
 
   /** 검은 화면 뒤에서 바로 만드는 경로(시작 위치 선택 등) */
@@ -406,6 +420,9 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
     /** 미리 만드는 작업의 상태(시험용) */
     preparer,
     open,
+    ready,
+    /** 곧 갈 것 같은 월드를 화면이 도는 동안 조금씩 만들어 둔다 */
+    expect(id: WorldId): void { preparer.prepare(id, focusOf(id)); },
     /** 조종 코드보다 먼저, 프레임마다 한 번 부른다 */
     update(dt: number, input: InputState): void {
       clock += dt;
@@ -471,6 +488,7 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
       busy = true;
       if (id === 'base') play('dock');
       await ui.fade('out', label);
+      await ready(id);
       open(id, spawn);
       await ui.fade('in');
       busy = false;

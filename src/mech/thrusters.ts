@@ -97,9 +97,12 @@ const additive = { transparent: true, depthWrite: false, blending: THREE.Additiv
 
 /**
  * 포인트 라이트는 게임 전체에 하나만 둔다. 개수가 바뀌면 모든 셰이더를 다시 컴파일하므로
- * 항상 켜 두고 밝기만 바꾸며, 분사 중인 기체로 옮겨 단다.
+ * 항상 지금 월드의 장면에 두고(main.ts), 분사 중인 기체의 위치와 밝기만 옮긴다.
  */
-const light = new THREE.PointLight(0x66aaff, 0, 40, 2);
+export const thrusterLight = new THREE.PointLight(0x66aaff, 0, 40, 2);
+const light = thrusterLight;
+/** 조명을 쓰고 있는 기체 */
+let lit: THREE.Object3D | null = null;
 
 /** size: 8m 메카를 1로 본 불꽃 크기 배율 */
 export function createThrusters(container: THREE.Object3D, sockets: THREE.Object3D[], size = 1) {
@@ -124,13 +127,6 @@ export function createThrusters(container: THREE.Object3D, sockets: THREE.Object
     container.add(group);
     return { socket, group, flame, glow };
   });
-
-  function claimLight(): void {
-    if (light.parent === container) return;
-    light.position.set(0, 3, -3).multiplyScalar(size);
-    container.add(light);
-  }
-  if (!light.parent) claimLight();
 
   // 파티클은 월드 좌표계에서 움직인다
   const positions = new Float32Array(PARTICLES * 3);
@@ -163,7 +159,7 @@ export function createThrusters(container: THREE.Object3D, sockets: THREE.Object
       lives.fill(0);
       lifeAttr.needsUpdate = true;
       uPower.value = uBoost.value = 0;
-      if (light.parent === container) light.intensity = 0;
+      if (lit === container) light.intensity = 0;
       for (const f of flames) f.group.visible = false;
     },
     update(dt: number, throttle: number, boosting: boolean, velocity: THREE.Vector3): void {
@@ -173,10 +169,12 @@ export function createThrusters(container: THREE.Object3D, sockets: THREE.Object
       const power = uPower.value < 0.02 ? 0 : uPower.value;
       const boost = uBoost.value;
       const flicker = 0.92 + 0.08 * Math.sin(uTime.value * 47) * Math.sin(uTime.value * 31);
-      if (power > 0) claimLight();
-      if (light.parent === container) light.intensity = power * (40 + boost * 50) * flicker;
-
       container.updateWorldMatrix(true, true);
+      if (power > 0) lit = container;
+      if (lit === container) {
+        light.intensity = power * (40 + boost * 50) * flicker;
+        container.localToWorld(light.position.set(0, 3, -3).multiplyScalar(size));
+      }
       container.getWorldQuaternion(invQuat).invert();
       pending = Math.min(pending + dt * power * (90 + boost * 160), 40);
 

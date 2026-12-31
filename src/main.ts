@@ -6,9 +6,11 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createAudio } from './audio';
 import { Input } from './core/input';
 import type { Destination, HudMarker, InputState, LaunchDeck, Vehicle, World } from './core/types';
+import { compileBakes } from './world/build';
 import { createTravel, groundSpawn, orbitSpawn } from './game/travel';
 import { createCameraRig } from './mech';
 import { cutAway } from './mech/camera';
+import { thrusterLight } from './mech/thrusters';
 import { createCrew, createPilot, footSpawn } from './pilot';
 import { createUi } from './ui';
 import { createTouchControls, isTouchDevice } from './ui/touch';
@@ -33,18 +35,21 @@ async function start(): Promise<void> {
   const audio = createAudio();
   const input = new Input(canvas);
   const touch = touchDevice ? createTouchControls(uiRoot, input) : null;
+  const bakes = compileBakes(renderer);
   ui.setLoading(0.1, '메카 불러오는 중');
   const [mech, pilot] = await Promise.all([
     createVehicle(VEHICLES[0], (p) => ui.setLoading(0.1 + p * 0.6, '메카 불러오는 중')),
     createPilot(),
   ]);
+  ui.setLoading(0.75, '행성 준비 중');
+  await bakes;
   // 조종 대상(crew.actor)은 조종사와 기체 사이에서 바뀐다
   const crew = createCrew(pilot, mech);
   const rig = createCameraRig();
   const weapons = createWeapons({ mech, camera: rig.camera, uiRoot, input });
 
   const renderPass = new RenderPass(new THREE.Scene(), rig.camera);
-  const trip = createTravel({ renderer, rig, ui, actor: () => crew.actor, onWorld: (w) => { renderPass.scene = w.scene; crew.enter(w); burstOut(); } });
+  const trip = createTravel({ renderer, rig, ui, actor: () => crew.actor, extras: () => [crew.actor.object, weapons.object], onWorld: (w) => { renderPass.scene = w.scene; w.scene.add(thrusterLight); crew.enter(w); burstOut(); } });
   const { travel } = trip;
 
   /** 진행 중인 사출 연출. 우주로 바뀔 때까지 기체와 카메라는 사출기가 움직인다 */
@@ -69,6 +74,7 @@ async function start(): Promise<void> {
 
   ui.setLoading(0.8, '우주 생성 중');
   const first = params.get('world');
+  await trip.ready(first === 'rocky' || first === 'desert' || first === 'base' ? first : 'space');
   // 걸어서 시작할 때는 월드에 들어가기 직전에 조종 대상을 조종사로 바꾼다
   const onFootSpawn = (w: World) => { crew.goOnFoot(); return footSpawn(w); };
   if ((first === 'rocky' || first === 'desert' || first === 'base') && params.has('foot')) trip.open(first, onFootSpawn);
@@ -223,6 +229,8 @@ async function start(): Promise<void> {
   ui.setLoading(1, '준비 완료');
   renderer.setAnimationLoop(frame);
   if (!params.has('autostart')) {
+    // 시작 화면을 보는 동안 첫 번째 선택지인 우주 기지를 만들어 둔다
+    trip.expect('base');
     const { place, onFoot } = await ui.waitForStart();
     input.lock();
     if (place !== 'space') await travel(place, onFoot ? onFootSpawn : groundSpawn, place === 'base' ? '아르고 기지' : place === 'rocky' ? '카르곤 착륙' : '사하르 착륙');

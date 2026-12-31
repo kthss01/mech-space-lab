@@ -238,6 +238,8 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
   const debug = { fire: false, aim: false };
 
   return {
+    /** 무기와 탄, 표적이 들어 있는 묶음 */
+    object: group,
     debug,
     select,
     drones: drones.list,

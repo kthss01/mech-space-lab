@@ -58,12 +58,6 @@ export function createBaseWorld(renderer: THREE.WebGLRenderer): World {
   point(0xffd8a8, 45, -32, 5, -80, 22);
   point(0xffd8a8, 45, 32, 5, -80, 22);
 
-  // 환경맵은 바닥이 아니라 격납고 한가운데 높이에서 굽는다
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = disposer.add(pmrem.fromScene(scene, 0.02, 1, 60000, { position: new THREE.Vector3(0, 14, 10) }));
-  pmrem.dispose();
-  scene.environment = env.texture;
-
   let time = 0;
   return {
     id: 'base', name: '아르고 기지 격납고', kind: 'surface', scene,
@@ -72,6 +66,8 @@ export function createBaseWorld(renderer: THREE.WebGLRenderer): World {
     parking: PARKING,
     launch: launcher.deck,
     footSpawn: FOOT_SPAWN,
+    // 환경맵은 바닥이 아니라 격납고 한가운데 높이에서 굽는다
+    environmentAt: new THREE.Vector3(0, 14, 10),
     groundHeight: () => 0,
     resolveCollision: collision.resolve,
     update(dt, focus) {

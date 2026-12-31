@@ -12,8 +12,11 @@ import { createStation } from './station';
 export const SPACE_SUN = new THREE.Vector3(0.74, 0.36, -0.42).normalize();
 
 /** 성운과 은하수는 한 번만 구워 두고 하늘에서는 샘플링만 한다 */
-function bakeNebula(renderer: THREE.WebGLRenderer, disposer: Disposer): THREE.CubeTexture {
-  return renderCube(renderer, disposer, new THREE.ShaderMaterial({
+let nebula: THREE.ShaderMaterial | null = null;
+
+/** 성운을 굽는 재질 */
+export function nebulaMaterial(): THREE.ShaderMaterial {
+  return nebula ??= new THREE.ShaderMaterial({
     side: THREE.BackSide,
     uniforms: { uZero: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -40,7 +43,7 @@ function bakeNebula(renderer: THREE.WebGLRenderer, disposer: Disposer): THREE.Cu
         col += vec3(0.5, 0.55, 0.7) * pow(vnoise(d * 420.0), 22.0) * (0.25 + band);
         gl_FragColor = vec4(sqrt(col), 1.0);
       }`,
-  }), 1024);
+  });
 }
 
 export function createSpaceWorld(renderer: THREE.WebGLRenderer): World {
@@ -49,7 +52,7 @@ export function createSpaceWorld(renderer: THREE.WebGLRenderer): World {
 
 /** 무거운 단계 사이에서 yield해 여러 프레임에 나눠 만든다 */
 export function* buildSpaceWorld(renderer: THREE.WebGLRenderer): Generator<void, World> {
-  const nebula = cachedBake(renderer, 'nebula', (keep) => bakeNebula(renderer, keep));
+  const nebula = cachedBake(renderer, 'nebula', (keep) => renderCube(renderer, keep, nebulaMaterial(), 1024));
   yield;
   const disposer = new Disposer();
   const scene = new THREE.Scene();

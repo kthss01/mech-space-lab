@@ -1,8 +1,8 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { World, WorldId } from '../core/types';
 import { createWorld } from '.';
-import { bakePlanet } from './planet';
-import { buildSpaceWorld } from './space';
+import { bakePlanet, planetMaterial, type PlanetStyle } from './planet';
+import { buildSpaceWorld, nebulaMaterial } from './space';
 import { buildSurfaceWorld } from './surface';
 import { terrainTextures } from './terrainMaterial';
 
@@ -22,6 +22,27 @@ export function drain<T>(steps: Generator<void, T>): T {
     const r = steps.next();
     if (r.done) return r.value;
   }
+}
+
+/**
+ * 행성과 성운을 굽는 큰 셰이더를 한꺼번에 컴파일한다. 드라이버가 여러 스레드로 나눠 처리하므로
+ * 모델을 내려받는 동안 먼저 시작해 둔다.
+ */
+export async function compileBakes(renderer: THREE.WebGLRenderer): Promise<void> {
+  const styles: PlanetStyle[] = ['rocky', 'desert', 'moon'];
+  const materials = [...styles.flatMap((s) => [planetMaterial(s, 0), planetMaterial(s, 1)]), nebulaMaterial()];
+  const geometry = new THREE.BoxGeometry(2, 2, 2);
+  const scene = new THREE.Scene();
+  for (const m of materials) scene.add(new THREE.Mesh(geometry, m));
+  // 큐브맵에 그릴 때와 같은 셰이더 변형이 되도록 렌더 타깃을 걸고 컴파일한다
+  const target = new THREE.WebGLCubeRenderTarget(4, { depthBuffer: false });
+  const previous = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  const done = renderer.compileAsync(scene, new THREE.PerspectiveCamera());
+  renderer.setRenderTarget(previous);
+  await done;
+  target.dispose();
+  geometry.dispose();
 }
 
 /** 지표가 함께 쓰는 천체 큐브맵과 텍스처를 로딩 화면에서 미리 만든다. 게임 중에는 굽지 않는다 */

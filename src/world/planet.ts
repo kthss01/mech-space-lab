@@ -91,9 +91,14 @@ export function bakePlanet(renderer: THREE.WebGLRenderer, style: PlanetStyle, si
   return cachedBake(renderer, `planet-${style}-${size}`, (keep) => bakePlanetMaps(renderer, keep, style, size));
 }
 
-function bakePlanetMaps(renderer: THREE.WebGLRenderer, disposer: Disposer, style: PlanetStyle, size: number): PlanetMaps {
-  const bake = (kind: number): THREE.CubeTexture => {
-    const material = new THREE.ShaderMaterial({
+const materials = new Map<string, THREE.ShaderMaterial>();
+
+/** 색(kind 0)과 법선(kind 1)을 굽는 재질. 크기가 달라도 같은 셰이더를 다시 쓴다 */
+export function planetMaterial(style: PlanetStyle, kind: number): THREE.ShaderMaterial {
+  const key = `${style}-${kind}`;
+  let material = materials.get(key);
+  if (!material) {
+    material = new THREE.ShaderMaterial({
       defines: { STYLE: STYLE_INDEX[style], KIND: kind },
       uniforms: { uZero: { value: 0 } },
       side: THREE.BackSide,
@@ -125,12 +130,17 @@ function bakePlanetMaps(renderer: THREE.WebGLRenderer, disposer: Disposer, style
         #endif
         }`,
     });
-    return renderCube(renderer, disposer, material, size);
-  };
+    materials.set(key, material);
+  }
+  return material;
+}
+
+function bakePlanetMaps(renderer: THREE.WebGLRenderer, disposer: Disposer, style: PlanetStyle, size: number): PlanetMaps {
+  const bake = (kind: number) => renderCube(renderer, disposer, planetMaterial(style, kind), size);
   return { albedo: bake(0), normal: bake(1) };
 }
 
-/** 셰이더로 큐브맵 하나를 그린다. 재질은 여기서 해제한다 */
+/** 셰이더로 큐브맵 하나를 그린다 */
 export function renderCube(renderer: THREE.WebGLRenderer, disposer: Disposer, material: THREE.ShaderMaterial, size: number): THREE.CubeTexture {
   const target = disposer.add(new THREE.WebGLCubeRenderTarget(size, {
     generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false,
@@ -142,7 +152,6 @@ export function renderCube(renderer: THREE.WebGLRenderer, disposer: Disposer, ma
   new THREE.CubeCamera(0.1, 10, target).update(renderer, scene);
   renderer.setRenderTarget(previous);
   geometry.dispose();
-  material.dispose();
   return target.texture;
 }
 

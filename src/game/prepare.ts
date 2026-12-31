@@ -16,9 +16,11 @@ export interface Prepared {
 interface Task extends Prepared {
   steps: Generator<void, World>;
   focus: THREE.Vector3;
+  /** 화면이 가려져 있어 프레임을 나누지 않고 한꺼번에 준비한다 */
+  hurry: boolean;
 }
 
-export function createPreparer(renderer: THREE.WebGLRenderer, actorObject: () => THREE.Object3D) {
+export function createPreparer(renderer: THREE.WebGLRenderer, extras: () => THREE.Object3D[]) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envs = new Map<WorldId, THREE.WebGLRenderTarget>();
   // 화면 합성기와 같은 형식이어야 같은 셰이더 변형과 그리기 상태가 준비된다
@@ -33,7 +35,7 @@ export function createPreparer(renderer: THREE.WebGLRenderer, actorObject: () =>
     if (world.scene.environment) return;
     let target = envs.get(world.id);
     if (!target) {
-      target = pmrem.fromScene(world.scene, 0.02, 1, 60000, { position: world.spawn.position });
+      target = pmrem.fromScene(world.scene, 0.02, 1, 60000, { position: world.environmentAt ?? world.spawn.position });
       envs.set(world.id, target);
     }
     world.scene.environment = target.texture;
@@ -59,13 +61,13 @@ export function createPreparer(renderer: THREE.WebGLRenderer, actorObject: () =>
     return list;
   }
 
-  /** 추진기 조명까지 세려면 lamp를 켠다. 호출하는 동안만 장면에 임시 조명을 둔다 */
+  /** 게임 중에는 추진기와 무기 조명이 하나씩 늘 켜져 있다. lamp면 호출하는 동안만 같은 수의 임시 조명을 둔다 */
   function withLamp<T>(scene: THREE.Scene, lamp: boolean, run: () => T): T {
     if (!lamp) return run();
-    const stand = new THREE.PointLight();
-    scene.add(stand);
+    const stand = [new THREE.PointLight(), new THREE.PointLight()];
+    scene.add(...stand);
     const result = run();
-    scene.remove(stand);
+    scene.remove(...stand);
     return result;
   }
 
@@ -76,7 +78,7 @@ export function createPreparer(renderer: THREE.WebGLRenderer, actorObject: () =>
     let start = performance.now();
     for (const part of parts) {
       pending.push(withLamp(scene, lamp, () => compile(part, scene)));
-      if (performance.now() - start < 6) continue;
+      if (t.hurry || performance.now() - start < 6) continue;
       await nextFrame();
       if (t.cancelled) return;
       start = performance.now();
@@ -91,9 +93,10 @@ export function createPreparer(renderer: THREE.WebGLRenderer, actorObject: () =>
     camera.lookAt(t.focus);
     camera.updateMatrixWorld();
     const flags = parts.map((o) => [o.visible, o.frustumCulled] as const);
-    for (let i = 0; i < parts.length; i += 2) {
+    for (let i = 0, step = 2; i < parts.length; i += step) {
+      step = t.hurry ? parts.length : 2;
       parts.forEach((o, k) => {
-        o.visible = k === i || k === i + 1;
+        o.visible = k >= i && k < i + step;
         o.frustumCulled = false;
       });
       const previous = renderer.getRenderTarget();
@@ -101,7 +104,7 @@ export function createPreparer(renderer: THREE.WebGLRenderer, actorObject: () =>
       withLamp(scene, lamp, () => renderer.render(scene, camera));
       renderer.setRenderTarget(previous);
       parts.forEach((o, k) => ([o.visible, o.frustumCulled] = flags[k]));
-      await nextFrame();
+      if (!t.hurry) await nextFrame();
       if (t.cancelled) return;
     }
   }
@@ -123,7 +126,7 @@ export function createPreparer(renderer: THREE.WebGLRenderer, actorObject: () =>
     environment(world);
     await compileParts(t, parts, true);
     if (t.cancelled) return;
-    await compile(actorObject(), world.scene);
+    await Promise.all(extras().map((o) => withLamp(world.scene, true, () => compile(o, world.scene))));
     if (t.cancelled) return;
     await warm(t, parts, true);
     if (t.cancelled) return;
@@ -146,9 +149,11 @@ export function createPreparer(renderer: THREE.WebGLRenderer, actorObject: () =>
       if (task?.id === id) return task;
       discard();
       stats.worstStep = stats.buildMs = 0;
-      task = { id, focus: focus.clone(), steps: buildWorld(id, renderer, focus.clone()), world: null, ready: false, cancelled: false };
+      task = { id, focus: focus.clone(), steps: buildWorld(id, renderer, focus.clone()), world: null, ready: false, cancelled: false, hurry: false };
       return task;
     },
+    /** 화면이 가려진 동안에는 끊김을 신경 쓰지 않고 서두른다 */
+    hurry(): void { if (task) task.hurry = true; },
     /** budget(ms)만큼 생성을 진행한다 */
     pump(budget: number): void {
       const t = task;
