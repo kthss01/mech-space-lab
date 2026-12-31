@@ -62,6 +62,8 @@ export function createShipEffects(holder: THREE.Object3D, model: ShipModel, cent
       for (const j of jets) { j.level = 0; j.mesh.visible = false; }
     },
     update(dt: number, levels: ThrustLevels, velocity: THREE.Vector3): void {
+      // createThrusters는 자기 그룹 아래만 갱신한다. 소켓은 그 밖에 있으므로 먼저 맞추지 않으면 불꽃이 한 프레임 뒤처진다
+      holder.updateWorldMatrix(true, true);
       // 확대한 불꽃은 겹치는 면적이 커서 메카와 같은 세기로는 하얗게 번진다
       main.update(dt, levels.main * PLUME_POWER, levels.boosting, velocity);
       aux.update(dt, levels.boosting ? PLUME_POWER : 0, levels.boosting, velocity);
