@@ -178,7 +178,7 @@ async function start(): Promise<void> {
     const crewHud = crew.hud();
     if (travelling) crewHud.board = null;
     else if (deck) crewHud.board = 'G — 건너뛰기';
-    touch?.update(actor.state, prompt, crewHud);
+    touch?.update(actor.state, prompt, crewHud, filming);
     if (!touch && !prompt && !crewHud.board && !travelling && !filming && document.pointerLockElement !== canvas) {
       prompt = '화면을 클릭하면 마우스로 시점을 돌립니다';
     }

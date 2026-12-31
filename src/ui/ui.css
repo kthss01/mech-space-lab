@@ -278,6 +278,9 @@
   .touch .ui-touch-board { bottom: 86px; }
   .touch .ui-prompts { bottom: 150px; }
 }
+/* 연출 중에는 건너뛰기만 구석에 남긴다 */
+.ui-touch.cinematic .ui-stick, .ui-touch.cinematic .ui-touch-buttons { visibility: hidden; }
+.touch .ui-touch.cinematic .ui-touch-board { left: auto; right: max(20px, env(safe-area-inset-right)); bottom: calc(9% + 16px); transform: none; }
 
 /* 좁은 화면 */
 @media (max-width: 700px) {

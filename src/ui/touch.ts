@@ -103,7 +103,8 @@ export function createTouchControls(root: HTMLElement, input: Input) {
   root.prepend(el);
 
   return {
-    update(mech: Readonly<MechState>, prompt: string | null, crew: Pick<HudData, 'actor' | 'board'>): void {
+    update(mech: Readonly<MechState>, prompt: string | null, crew: Pick<HudData, 'actor' | 'board'>, cinematic: boolean): void {
+      el.classList.toggle('cinematic', cinematic);
       const ground = mech.mode === 'ground';
       setText(up, ground ? '점프' : '상승');
       setText(boost, ground ? '달리기' : '부스트');
