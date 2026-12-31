@@ -10,6 +10,7 @@
 | 비행선 | `src/ship/`, `assets/ship/` | 5183 |
 | 우주 기지 | `src/base/`, `src/world/station.ts`, `assets/base/` | 5184 |
 | 행성 진입·지표 세부 | `src/game/travel.ts`, `src/world/`(station.ts 제외), `assets/props/` | 5185 |
+| 효과음 | `src/audio/` | 5187 |
 
 ## 여러 세션이 한 줄씩 더하는 파일
 
