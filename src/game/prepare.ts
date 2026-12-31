@@ -21,8 +21,8 @@ interface Task extends Prepared {
 export function createPreparer(renderer: THREE.WebGLRenderer, actorObject: () => THREE.Object3D) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envs = new Map<WorldId, THREE.WebGLRenderTarget>();
-  // 화면 합성기와 같은 형식이어야 같은 셰이더 변형이 컴파일된다
-  const offscreen = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+  // 화면 합성기와 같은 형식이어야 같은 셰이더 변형과 그리기 상태가 준비된다
+  const offscreen = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
   const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.5, 60000);
   let task: Task | null = null;
   /** 최근 작업에서 한 프레임이 가장 오래 붙잡힌 시간(ms) */
@@ -48,33 +48,62 @@ export function createPreparer(renderer: THREE.WebGLRenderer, actorObject: () =>
     return done;
   }
 
-  /** 메카의 추진기 조명까지 센 상태로 장면을 컴파일한다 */
-  function compileScene(scene: THREE.Scene): Promise<unknown> {
-    const stand = new THREE.PointLight();
-    scene.add(stand);
-    const done = compile(scene, scene);
-    scene.remove(stand);
-    return done;
+  const nextFrame = () => new Promise((r) => setTimeout(r, 16));
+
+  /** 그려지는 객체 목록 */
+  function renderables(scene: THREE.Scene): THREE.Object3D[] {
+    const list: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (o.visible && ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) list.push(o);
+    });
+    return list;
   }
 
-  /** 작게 한 번 그려 지오메트리와 텍스처를 GPU에 올린다 */
-  function warm(world: World, focus: THREE.Vector3): void {
-    const culled: THREE.Object3D[] = [];
-    world.scene.traverse((o) => {
-      if (o.frustumCulled) culled.push(o);
-      o.frustumCulled = false;
-    });
+  /** 추진기 조명까지 세려면 lamp를 켠다. 호출하는 동안만 장면에 임시 조명을 둔다 */
+  function withLamp<T>(scene: THREE.Scene, lamp: boolean, run: () => T): T {
+    if (!lamp) return run();
     const stand = new THREE.PointLight();
-    world.scene.add(stand);
-    camera.position.set(focus.x, focus.y + 10, focus.z - 30);
-    camera.lookAt(focus);
+    scene.add(stand);
+    const result = run();
+    scene.remove(stand);
+    return result;
+  }
+
+  /** 셰이더 소스를 만드는 것도 한꺼번에 하면 멈추므로 프레임에 나눠 컴파일한다 */
+  async function compileParts(t: Task, parts: THREE.Object3D[], lamp: boolean): Promise<void> {
+    const scene = t.world!.scene;
+    const pending: Promise<unknown>[] = [];
+    let start = performance.now();
+    for (const part of parts) {
+      pending.push(withLamp(scene, lamp, () => compile(part, scene)));
+      if (performance.now() - start < 6) continue;
+      await nextFrame();
+      if (t.cancelled) return;
+      start = performance.now();
+    }
+    await Promise.all(pending);
+  }
+
+  /** 몇 개씩 작게 그려 지오메트리와 텍스처를 GPU에 올리고 드라이버의 첫 그리기 비용을 미리 치른다 */
+  async function warm(t: Task, parts: THREE.Object3D[], lamp: boolean): Promise<void> {
+    const scene = t.world!.scene;
+    camera.position.set(t.focus.x, t.focus.y + 10, t.focus.z - 30);
+    camera.lookAt(t.focus);
     camera.updateMatrixWorld();
-    const previous = renderer.getRenderTarget();
-    renderer.setRenderTarget(offscreen);
-    renderer.render(world.scene, camera);
-    renderer.setRenderTarget(previous);
-    world.scene.remove(stand);
-    for (const o of culled) o.frustumCulled = true;
+    const flags = parts.map((o) => [o.visible, o.frustumCulled] as const);
+    for (let i = 0; i < parts.length; i += 2) {
+      parts.forEach((o, k) => {
+        o.visible = k === i || k === i + 1;
+        o.frustumCulled = false;
+      });
+      const previous = renderer.getRenderTarget();
+      renderer.setRenderTarget(offscreen);
+      withLamp(scene, lamp, () => renderer.render(scene, camera));
+      renderer.setRenderTarget(previous);
+      parts.forEach((o, k) => ([o.visible, o.frustumCulled] = flags[k]));
+      await nextFrame();
+      if (t.cancelled) return;
+    }
   }
 
   async function finish(t: Task): Promise<void> {
@@ -82,17 +111,22 @@ export function createPreparer(renderer: THREE.WebGLRenderer, actorObject: () =>
     camera.position.copy(t.focus);
     camera.updateMatrixWorld();
     world.update(0, t.focus, camera);
+    const parts = renderables(world.scene);
     if (!world.scene.environment && !envs.has(world.id)) {
-      // 환경맵을 굽는 동안 쓰는 셰이더 변형을 먼저 비동기로 컴파일한다
-      await compileScene(world.scene);
+      // 환경맵을 굽는 동안 쓰는 셰이더 변형을 먼저 준비한다.
+      // 이때는 메카가 없어 추진기 조명을 세지 않아야 변형이 일치한다
+      await compileParts(t, parts, false);
+      if (t.cancelled) return;
+      await warm(t, parts, false);
       if (t.cancelled) return;
     }
     environment(world);
-    await compileScene(world.scene);
+    await compileParts(t, parts, true);
     if (t.cancelled) return;
     await compile(actorObject(), world.scene);
     if (t.cancelled) return;
-    warm(world, t.focus);
+    await warm(t, parts, true);
+    if (t.cancelled) return;
     t.ready = true;
   }
 

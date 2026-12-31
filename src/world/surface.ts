@@ -38,7 +38,7 @@ export function* buildSurfaceWorld(
   scene.add(sun.light, sun.light.target, fill, ambient);
 
   const height = createHeightFn(id);
-  const material = createTerrainMaterial(disposer, id, atmo);
+  const material = createTerrainMaterial(renderer, disposer, id, atmo);
   yield;
   const terrain = createTerrain(disposer, scene, height, material);
   const spawn = new THREE.Vector3(0, 60, 0);
@@ -48,7 +48,7 @@ export function* buildSurfaceWorld(
   const scatter = createScatter(disposer, scene, id, terrain.groundHeight, material);
   scatter.update(focus, true);
   yield;
-  const landmarks = createLandmarks(disposer, scene, id, height, material);
+  const landmarks = yield* createLandmarks(disposer, scene, id, height, material);
   yield;
   const structures = createStructures(disposer, scene, id, height, material);
   yield* structures.build();

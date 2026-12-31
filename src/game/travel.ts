@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CameraRig, Destination, GameUi, InputState, MechController, SpawnPoint, SurfaceId, World, WorldId } from '../core/types';
 import { createWorld } from '../world';
-import { prebakeSkies } from '../world/build';
+import { prebakeSurfaces } from '../world/build';
 import { CLOUD_ALTITUDE } from '../world/clouds';
 import { createCruise } from './cruise';
 import { createEffects } from './effects';
@@ -85,8 +85,8 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
   const effects = createEffects();
   const preparer = createPreparer(renderer, () => actor().object);
   const cruise = createCruise();
-  // 로딩 화면에서 하늘의 천체를 미리 구워 둔다
-  prebakeSkies(renderer);
+  // 로딩 화면에서 지표가 쓰는 큐브맵과 텍스처를 미리 만든다
+  prebakeSurfaces(renderer);
 
   let world: World | null = null;
   let busy = false;
@@ -422,7 +422,7 @@ export function createTravel({ renderer, rig, ui, actor, onWorld }: Deps) {
       if (busy) return;
       // 우주에서의 착륙과 지표에서의 이탈은 대기권 연출로 잇는다
       if (world?.kind === 'space' && !spawn && (id === 'rocky' || id === 'desert')) return begin('entry', id, null);
-      if (world?.kind === 'surface' && id === 'space') return begin('exit', world.id as SurfaceId, spawn);
+      if ((world?.id === 'rocky' || world?.id === 'desert') && id === 'space') return begin('exit', world.id, spawn);
       busy = true;
       await ui.fade('out', label);
       open(id, spawn);

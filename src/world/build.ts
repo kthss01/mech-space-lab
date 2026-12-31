@@ -4,6 +4,7 @@ import { createWorld } from '.';
 import { bakePlanet } from './planet';
 import { buildSpaceWorld } from './space';
 import { buildSurfaceWorld } from './surface';
+import { terrainTextures } from './terrainMaterial';
 
 /**
  * createWorld를 여러 프레임에 나눠 실행하는 버전. next()를 한 번 부를 때마다 한 조각씩 만든다.
@@ -23,8 +24,9 @@ export function drain<T>(steps: Generator<void, T>): T {
   }
 }
 
-/** 지표 하늘에 뜨는 천체를 미리 굽는다. 로딩 화면에서 부르면 게임 중에 셰이더를 컴파일하지 않는다 */
-export function prebakeSkies(renderer: THREE.WebGLRenderer): void {
+/** 지표가 함께 쓰는 천체 큐브맵과 텍스처를 로딩 화면에서 미리 만든다. 게임 중에는 굽지 않는다 */
+export function prebakeSurfaces(renderer: THREE.WebGLRenderer): void {
+  terrainTextures(renderer);
   bakePlanet(renderer, 'desert', 512);
   bakePlanet(renderer, 'moon', 512);
   bakePlanet(renderer, 'moon', 256);

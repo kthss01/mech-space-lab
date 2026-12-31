@@ -12,8 +12,13 @@ interface Layer {
   range: number;
   cx: number;
   cz: number;
+  /** 가까이서만 보이는 층. 높이 날 때는 갱신하지 않는다 */
+  near: boolean;
   fill(layer: Layer, i: number, j: number, n: number): number;
 }
+
+/** 이 고도(m)보다 높으면 가까운 세부 층은 보이지 않는다 */
+const DETAIL_ALTITUDE = 60;
 
 const dummy = new THREE.Object3D();
 /** 착륙장 주변에는 아무것도 놓지 않는다 */
@@ -43,14 +48,17 @@ function boulderAt(surface: SurfaceId, i: number, j: number): Boulder | null {
 
 export function createScatter(disposer: Disposer, scene: THREE.Scene, id: SurfaceId, height: HeightFn, rockMaterial: THREE.Material) {
   const layers: Layer[] = [];
-  const addLayer = (geometry: THREE.BufferGeometry, material: THREE.Material, cell: number, range: number, per: number, shadow: boolean, fill: Layer['fill']) => {
+  const addLayer = (
+    geometry: THREE.BufferGeometry, material: THREE.Material, cell: number, range: number, per: number, shadow: boolean,
+    fill: Layer['fill'], near = false,
+  ) => {
     const count = (Math.floor(range / cell) * 2 + 1) ** 2 * per;
     const mesh = disposer.add(new THREE.InstancedMesh(geometry, material, count));
     mesh.frustumCulled = false;
     mesh.castShadow = shadow;
     mesh.receiveShadow = true;
     scene.add(mesh);
-    layers.push({ mesh, cell, range, cx: NaN, cz: NaN, fill });
+    layers.push({ mesh, cell, range, cx: NaN, cz: NaN, near, fill });
   };
 
   const place = (mesh: THREE.InstancedMesh, n: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx: number, ry: number, rz: number) => {
@@ -117,7 +125,7 @@ export function createScatter(disposer: Disposer, scene: THREE.Scene, id: Surfac
     const s = 0.05 + hash2(i, j, 404) ** 3 * 0.24;
     place(layer.mesh, n, x, height(x, z) + s * 0.2, z, s, s * 0.6, s, hash2(i, j, 405) * 3, hash2(i, j, 406) * 6.3, 0);
     return n + 1;
-  });
+  }, true);
 
   if (id === 'rocky') {
     // 바닥에 돋은 작은 결정
@@ -136,7 +144,7 @@ export function createScatter(disposer: Disposer, scene: THREE.Scene, id: Surfac
         place(layer.mesh, n++, px, height(px, pz) - 0.08, pz, s, s, s, Math.sin(a) * 0.4, a, -Math.cos(a) * 0.4);
       }
       return n;
-    });
+    }, true);
   } else {
     // 마른 덤불: 바람에 눌린 잎 여러 장
     const blades: number[] = [];
@@ -160,12 +168,20 @@ export function createScatter(disposer: Disposer, scene: THREE.Scene, id: Surfac
       const s = 0.6 + hash2(i, j, 424) * 1.1;
       place(layer.mesh, n, x, height(x, z) - 0.05, z, s, s, s, 0, hash2(i, j, 425) * 6.3, 0);
       return n + 1;
-    });
+    }, true);
   }
+
+  /** 다음에 살필 층. 앞의 층이 계속 바뀌어도 뒤의 층이 밀리지 않게 돌아가며 시작한다 */
+  let cursor = 0;
 
   return {
     update(focus: THREE.Vector3, force = false): void {
-      for (const layer of layers) {
+      const high = !force && focus.y - height(focus.x, focus.z) > DETAIL_ALTITUDE;
+      const first = cursor;
+      for (let k = 0; k < layers.length; k++) {
+        const index = (first + k) % layers.length;
+        const layer = layers[index];
+        if (high && layer.near) continue;
         // 두 셀 단위로 갱신해 빈도를 줄인다
         const cx = Math.round(focus.x / (layer.cell * 2)) * 2;
         const cz = Math.round(focus.z / (layer.cell * 2)) * 2;
@@ -179,7 +195,11 @@ export function createScatter(disposer: Disposer, scene: THREE.Scene, id: Surfac
         }
         layer.mesh.count = n;
         layer.mesh.instanceMatrix.needsUpdate = true;
-        if (!force) return;
+        // 프레임당 한 층만 갱신한다
+        if (!force) {
+          cursor = (index + 1) % layers.length;
+          return;
+        }
       }
     },
     /** 큰 바위 충돌 */

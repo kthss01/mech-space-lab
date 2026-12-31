@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cachedBake } from './bakeCache';
 import { Disposer } from './common';
 import { rng } from './noise';
 import { GLSL_HAZE, type Atmosphere } from './surfaceSky';
@@ -117,9 +118,15 @@ const ALBEDO: Record<SurfaceId, string> = {
   `,
 };
 
-export function createTerrainMaterial(disposer: Disposer, id: SurfaceId, atmo: Atmosphere): THREE.MeshStandardMaterial {
-  const detail = createDetailTexture(disposer);
-  const cracks = createCrackTexture(disposer);
+/** 지면 디테일과 균열 텍스처. 두 행성이 함께 쓰며 한 번만 만든다 */
+export function terrainTextures(renderer: THREE.WebGLRenderer): { detail: THREE.DataTexture; cracks: THREE.DataTexture } {
+  return cachedBake(renderer, 'terrain-textures', (keep) => ({ detail: createDetailTexture(keep), cracks: createCrackTexture(keep) }));
+}
+
+export function createTerrainMaterial(
+  renderer: THREE.WebGLRenderer, disposer: Disposer, id: SurfaceId, atmo: Atmosphere,
+): THREE.MeshStandardMaterial {
+  const { detail, cracks } = terrainTextures(renderer);
   const material = disposer.add(new THREE.MeshStandardMaterial({ roughness: id === 'rocky' ? 0.86 : 0.93, metalness: 0.02 }));
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uDetail = { value: detail };

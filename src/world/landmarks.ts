@@ -152,7 +152,8 @@ export function rockTube(curve: THREE.Curve<THREE.Vector3>, radius: number, segm
   return flat;
 }
 
-export function createLandmarks(disposer: Disposer, scene: THREE.Scene, id: SurfaceId, height: HeightFn, rockMaterial: THREE.Material) {
+/** 메사처럼 무거운 지오메트리 사이에서 yield한다 */
+export function* createLandmarks(disposer: Disposer, scene: THREE.Scene, id: SurfaceId, height: HeightFn, rockMaterial: THREE.Material) {
   const spheres: Sphere[] = [];
   const mesas: Mesa[] = [];
   const lights: Light[] = [];
@@ -280,7 +281,10 @@ export function createLandmarks(disposer: Disposer, scene: THREE.Scene, id: Surf
       const z = Math.sin(a) * d;
       mesas.push({ x, z, radius: 50 + random() * 110, height: 70 + random() * 130, base: height(x, z), seed: random() * 40 });
     }
-    for (const m of mesas) rocks.push(mesaGeometry(m));
+    for (const m of mesas) {
+      rocks.push(mesaGeometry(m));
+      yield;
+    }
 
     // 모래에 반쯤 묻힌 고대 고리
     const rx = 78;
