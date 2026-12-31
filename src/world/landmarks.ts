@@ -8,7 +8,7 @@ import type { SurfaceId } from '../core/types';
 
 type Light = { position: THREE.Vector3; color: number; size: number; phase: number };
 
-function merge(disposer: Disposer, scene: THREE.Scene, list: THREE.BufferGeometry[], material: THREE.Material): THREE.Mesh {
+export function merge(disposer: Disposer, scene: THREE.Scene, list: THREE.BufferGeometry[], material: THREE.Material): THREE.Mesh {
   // 병합하려면 인덱스 유무가 같아야 한다
   const flat = list.map((g) => (g.index ? g.toNonIndexed() : g));
   const mesh = new THREE.Mesh(disposer.add(mergeGeometries(flat)), material);
@@ -128,7 +128,7 @@ function mesaGeometry(m: Mesa): THREE.BufferGeometry {
 }
 
 /** 곡선을 따라 굵기가 불규칙한 바위 관을 만든다 */
-function rockTube(curve: THREE.Curve<THREE.Vector3>, radius: number, segments: number, seed: number): THREE.BufferGeometry {
+export function rockTube(curve: THREE.Curve<THREE.Vector3>, radius: number, segments: number, seed: number): THREE.BufferGeometry {
   const radial = 20;
   const geometry = new THREE.TubeGeometry(curve, segments, radius, radial, false);
   const p = geometry.attributes.position;

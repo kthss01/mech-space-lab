@@ -91,10 +91,12 @@ async function start(): Promise<void> {
     const state = started ? input.poll() : input.idle();
     if (state.pressed.help) ui.toggleHelp();
 
+    trip.update(dt, state);
     const travelling = trip.busy;
     const world = trip.world;
     if (!travelling) mech.update(dt, state, rig.camera);
     rig.update(dt, state, mech, world);
+    trip.after(dt);
     world.update(dt, mech.position, rig.camera);
 
     let nearest: Destination | null = null;
@@ -104,7 +106,7 @@ async function start(): Promise<void> {
     const near = nearest ? surfaceDistance(nearest) : Infinity;
     const landable = !!nearest?.surface && near < (nearest.landingRange ?? 0);
 
-    let prompt: string | null = null;
+    let prompt: string | null = trip.prompt;
     if (!travelling) {
       if (world.kind === 'space' && nearest && landable) {
         prompt = `F — ${nearest.name} 착륙`;
@@ -124,7 +126,7 @@ async function start(): Promise<void> {
     ui.update({
       worldName: world.name,
       mech: mech.state,
-      markers: world.kind === 'space' ? buildMarkers(world) : [],
+      markers: travelling ? [] : buildMarkers(world),
       target: nearest ? { name: nearest.name, description: nearest.description, distance: near, landable } : null,
       prompt,
       fps,
@@ -133,7 +135,7 @@ async function start(): Promise<void> {
   }
 
   // 플레이 테스트에서 상태를 읽고 위치를 옮기기 위한 창구
-  Object.assign(window, { __game: { mech, rig, renderer, get world() { return trip.world; }, travel } });
+  Object.assign(window, { __game: { mech, rig, renderer, get world() { return trip.world; }, travel, trip } });
 
   ui.setLoading(1, '준비 완료');
   renderer.setAnimationLoop(frame);

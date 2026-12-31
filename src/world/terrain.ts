@@ -124,6 +124,18 @@ export function createTerrain(disposer: Disposer, scene: THREE.Scene, height: He
 
   const fine = levels[0].cache;
   return {
+    /** update(focus, true)에 필요한 높이를 줄 단위로 미리 계산한다 */
+    *prefill(focus: THREE.Vector3): Generator<void> {
+      for (const level of levels) {
+        const unit = level.spacing * SNAP;
+        const x0 = Math.round(focus.x / unit) * SNAP - N / 2;
+        const z0 = Math.round(focus.z / unit) * SNAP - N / 2;
+        for (let j = -1; j <= V; j++) {
+          for (let i = -1; i <= V; i++) level.cache.get(x0 + i, z0 + j);
+          yield;
+        }
+      }
+    },
     /** 가장 촘촘한 격자의 삼각형과 동일한 보간 */
     groundHeight(x: number, z: number): number {
       const fx = x / SPACING;
