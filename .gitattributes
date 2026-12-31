@@ -1,0 +1,9 @@
+* text=auto eol=lf
+# 원본 에셋은 Git LFS로 관리한다. Pages가 제공하는 public/의 GLB는 일반 Git으로 둔다.
+*.blend filter=lfs diff=lfs merge=lfs -text
+*.fbx filter=lfs diff=lfs merge=lfs -text
+assets/**/textures/*.png filter=lfs diff=lfs merge=lfs -text
+*.glb binary
+*.png binary
+*.jpg binary
+*.webp binary
