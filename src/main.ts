@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createAudio } from './audio';
 import { Input } from './core/input';
 import type { Destination, HudMarker, World } from './core/types';
 import { createTravel, groundSpawn, orbitSpawn } from './game/travel';
@@ -24,6 +25,7 @@ async function start(): Promise<void> {
 
   const params = new URLSearchParams(location.search);
   let started = params.has('autostart');
+  const audio = createAudio();
   const input = new Input(canvas);
   const touch = touchDevice ? createTouchControls(uiRoot, input) : null;
   ui.setLoading(0.1, '메카 불러오는 중');
@@ -96,6 +98,7 @@ async function start(): Promise<void> {
     if (!travelling) mech.update(dt, state, rig.camera);
     rig.update(dt, state, mech, world);
     world.update(dt, mech.position, rig.camera);
+    audio.update(dt, travelling ? null : mech.state, rig.camera, world.id);
 
     let nearest: Destination | null = null;
     for (const d of world.destinations) {

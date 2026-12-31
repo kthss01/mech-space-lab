@@ -1,0 +1,72 @@
+.audio-control {
+  position: fixed;
+  top: max(6px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  background: rgba(12, 16, 18, 0.6);
+  border: 1px solid rgba(190, 200, 180, 0.22);
+  border-radius: 2px;
+  color: #e2e5dc;
+  font: 12px/1.4 Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+.audio-control:hover, .audio-control:focus-within { opacity: 1; }
+.audio-control button {
+  min-width: 5.6em;
+  padding: 2px 6px;
+  background: none;
+  border: 1px solid rgba(190, 200, 180, 0.22);
+  border-radius: 2px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.audio-control button[aria-pressed='true'] { color: #e0654f; }
+.audio-control input { width: 80px; accent-color: #d9a648; }
+
+@media (hover: none) and (pointer: coarse) {
+  .audio-control button { min-height: 34px; }
+}
+
+/* 좁은 화면에서는 위쪽 가운데가 계기판과 겹치므로 계기판 아래 오른쪽에 둔다 */
+@media (max-width: 700px) {
+  .audio-control { top: 172px; left: auto; right: 10px; transform: none; }
+  .audio-control input { width: 64px; }
+}
+
+/* 개발 서버의 효과음 목록(?sounds=1) */
+.sound-board {
+  position: fixed;
+  inset: 44px 12px auto auto;
+  bottom: 12px;
+  z-index: 4;
+  width: min(420px, calc(100vw - 24px));
+  overflow: auto;
+  padding: 10px 12px;
+  background: rgba(12, 16, 18, 0.95);
+  border: 1px solid rgba(190, 200, 180, 0.3);
+  color: #e2e5dc;
+  font: 13px/1.5 'Malgun Gothic', sans-serif;
+}
+.sound-board h2 { margin: 10px 0 4px; font-size: 13px; color: #d9a648; }
+.sound-board button, .sound-board select {
+  margin: 0 4px 4px 0;
+  padding: 3px 8px;
+  background: #1c2326;
+  border: 1px solid rgba(190, 200, 180, 0.3);
+  border-radius: 2px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sound-board button.on { border-color: #d9a648; color: #d9a648; }
+.sound-board label { display: flex; gap: 8px; align-items: center; }
+.sound-board table { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+.sound-board td, .sound-board th { padding: 1px 4px; border-bottom: 1px solid rgba(190, 200, 180, 0.15); text-align: right; }
+.sound-board td:first-child, .sound-board th:first-child { text-align: left; }
