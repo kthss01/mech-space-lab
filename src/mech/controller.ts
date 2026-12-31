@@ -1,0 +1,334 @@
+import * as THREE from 'three';
+import { MECH_RADIUS, type InputState, type MechClip, type MechController, type MechState, type World } from '../core/types';
+import { createAnimator } from './animator';
+import { loadMechModel } from './model';
+import { createThrusters } from './thrusters';
+import { CENTER_Y, damp } from './util';
+
+const WALK = 10;
+const RUN = 24;
+const JUMP_HEIGHT = 9;
+const AIR_CRUISE = 45;
+const AIR_BOOST = 140;
+const SPACE_CRUISE = 120;
+const SPACE_BOOST = 450;
+/** 서브스텝 하나가 이동하는 최대 거리(m) */
+const MAX_STEP = 2;
+/** 비행 중 시선 상하각의 불감대. 살짝 내려다보는 기본 시점에서 고도가 유지된다 */
+const PITCH_DEAD = 0.2;
+
+const UP = new THREE.Vector3(0, 1, 0);
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const AXIS_Z = new THREE.Vector3(0, 0, 1);
+/** 카메라 전방(-Z)을 메카 전방(+Z)으로 바꾸는 회전 */
+const FLIP = new THREE.Quaternion().setFromAxisAngle(UP, Math.PI);
+
+export async function createMech(onProgress: (p: number) => void): Promise<MechController> {
+  const model = await loadMechModel(onProgress);
+
+  // object(위치와 방위) > pivot(몸 중심 기준 기울임) > model
+  const object = new THREE.Group();
+  object.name = 'Mech';
+  const pivot = new THREE.Group();
+  pivot.position.y = CENTER_Y;
+  const holder = new THREE.Group();
+  holder.position.y = -CENTER_Y;
+  holder.add(model.root);
+  pivot.add(holder);
+  object.add(pivot);
+
+  const animator = createAnimator(model.root, model.clips);
+  const thrusters = createThrusters(holder, model.thrusters);
+
+  const position = object.position;
+  const velocity = new THREE.Vector3();
+  const state: MechState = { mode: 'space', grounded: false, boosting: false, throttle: 0, speed: 0, altitude: null, boostFuel: 1, clip: 'Idle' };
+
+  let world: World | null = null;
+  let yaw = 0;
+  let landTimer = 0;
+  let exhausted = false; // 연료가 바닥나면 조금 찰 때까지 부스트 잠금
+
+  const right = new THREE.Vector3();
+  const forward = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  const wish = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  const local = new THREE.Vector3();
+  const targetQuat = new THREE.Quaternion();
+  const invQuat = new THREE.Quaternion();
+  const tmpQuat = new THREE.Quaternion();
+  const prevRef = new THREE.Quaternion();
+  const ref = new THREE.Quaternion();
+
+  const groundAt = (x: number, z: number) => world?.groundHeight(x, z) ?? -Infinity;
+
+  function takeOff(vy: number): void {
+    state.mode = 'air';
+    state.grounded = false;
+    velocity.y = Math.max(velocity.y, vy);
+    landTimer = 0;
+  }
+
+  function touchDown(): void {
+    if (velocity.y < -4 || state.mode === 'air') landTimer = 0.5;
+    state.mode = 'ground';
+    state.grounded = true;
+    velocity.y = 0;
+  }
+
+  /** 부스트 가능 여부를 판단하고 연료를 갱신한다 */
+  function burnFuel(dt: number, wants: boolean, drain: number): boolean {
+    if (state.boostFuel <= 0) exhausted = true;
+    else if (state.boostFuel > 0.15) exhausted = false;
+    const boosting = wants && !exhausted;
+    const rate = boosting ? -drain : state.grounded ? 0.35 : 0.15;
+    state.boostFuel = THREE.MathUtils.clamp(state.boostFuel + rate * dt, 0, 1);
+    return boosting;
+  }
+
+  /** 카메라 기준 수평 축. 오른쪽 벡터에서 구하므로 위아래를 봐도 안정적이다 */
+  function flatAxes(camera: THREE.Camera): void {
+    right.set(1, 0, 0).applyQuaternion(camera.quaternion).setY(0).normalize();
+    forward.crossVectors(UP, right);
+  }
+
+  function turnToward(x: number, z: number, rate: number, dt: number): void {
+    const diff = Math.atan2(x, z) - yaw;
+    yaw += Math.atan2(Math.sin(diff), Math.cos(diff)) * damp(rate, dt);
+  }
+
+  function updateGround(dt: number, input: InputState, camera: THREE.Camera, gravity: number): void {
+    flatAxes(camera);
+    wish.set(0, 0, 0).addScaledVector(forward, input.move.y).addScaledVector(right, input.move.x);
+    if (wish.lengthSq() > 1) wish.normalize();
+    const moving = wish.lengthSq() > 0;
+    const top = input.boost ? RUN : WALK;
+
+    // 수평 속도는 가감속 한도 안에서 목표를 따라간다
+    const dx = wish.x * top - velocity.x;
+    const dz = wish.z * top - velocity.z;
+    const gap = Math.hypot(dx, dz);
+    const accel = (state.grounded ? (moving ? 55 : 70) : moving ? 20 : 4) * dt;
+    const k = gap > accel ? accel / gap : 1;
+    velocity.x += dx * k;
+    velocity.z += dz * k;
+    if (moving) turnToward(wish.x, wish.z, 10, dt);
+
+    state.boosting = false;
+    burnFuel(dt, false, 0);
+
+    if (state.grounded) {
+      if (input.pressed.toggleFlight) takeOff(14);
+      else if (input.pressed.jump) {
+        velocity.y = Math.sqrt(2 * gravity * JUMP_HEIGHT);
+        state.grounded = false;
+        landTimer = 0;
+      }
+    } else if (input.pressed.jump || input.pressed.toggleFlight) {
+      takeOff(8);
+    } else {
+      velocity.y -= gravity * dt;
+    }
+  }
+
+  function updateAir(dt: number, input: InputState, camera: THREE.Camera): void {
+    flatAxes(camera);
+    local.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    const look = Math.asin(THREE.MathUtils.clamp(local.y, -1, 1));
+    const pitch = Math.sign(look) * Math.max(0, Math.abs(look) - PITCH_DEAD);
+    wish.set(0, 0, 0)
+      .addScaledVector(forward, input.move.y * Math.cos(pitch))
+      .addScaledVector(right, input.move.x);
+    wish.y = input.move.y * Math.sin(pitch);
+    if (wish.lengthSq() > 1) wish.normalize();
+
+    const thrusting = wish.lengthSq() > 0 || input.vertical !== 0;
+    const boosting = burnFuel(dt, input.boost && thrusting, 1 / 9);
+    state.boosting = boosting;
+    wish.multiplyScalar(boosting ? AIR_BOOST : AIR_CRUISE);
+    wish.y += input.vertical * (boosting ? 60 : 28);
+    velocity.lerp(wish, damp(input.brake ? 5 : thrusting ? 2 : 2.8, dt));
+
+    if (Math.hypot(wish.x, wish.z) > 1) turnToward(wish.x, wish.z, 6, dt);
+    if (input.pressed.toggleFlight) state.mode = 'ground'; // 비행 해제 후 낙하
+  }
+
+  function updateSpace(dt: number, input: InputState, camera: THREE.Camera): void {
+    right.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    wish.set(0, 0, 0)
+      .addScaledVector(forward, input.move.y)
+      .addScaledVector(right, input.move.x)
+      .addScaledVector(up, input.vertical);
+
+    const boosting = burnFuel(dt, input.boost && !input.brake, 1 / 150);
+    state.boosting = boosting;
+    if (boosting && wish.lengthSq() === 0) wish.copy(forward);
+
+    if (input.brake) {
+      velocity.multiplyScalar(Math.exp(-3 * dt));
+    } else if (wish.lengthSq() > 0) {
+      wish.normalize().multiplyScalar(boosting ? SPACE_BOOST : SPACE_CRUISE);
+      velocity.lerp(wish, damp(boosting ? 1.6 : 1.2, dt));
+    } else {
+      velocity.multiplyScalar(Math.exp(-0.25 * dt)); // 약한 감속 보조
+    }
+  }
+
+  /** 서브스텝 이동: 지형 추종과 충돌 처리 */
+  function move(dt: number, input: InputState): void {
+    const steps = THREE.MathUtils.clamp(Math.ceil((velocity.length() * dt) / MAX_STEP), 1, 16);
+    const h = dt / steps;
+    const radius = world!.kind === 'space' ? CENTER_Y : MECH_RADIUS;
+
+    for (let i = 0; i < steps; i++) {
+      position.addScaledVector(velocity, h);
+      const ground = groundAt(position.x, position.z);
+
+      if (state.mode === 'ground') {
+        if (state.grounded) {
+          // 내리막에서는 이동 거리만큼 아래까지 지면에 붙인다
+          const snap = 0.2 + Math.hypot(velocity.x, velocity.z) * h * 1.5;
+          if (position.y - ground <= snap) position.y = ground;
+          else state.grounded = false;
+        } else if (position.y <= ground) {
+          position.y = ground;
+          if (velocity.y <= 0) touchDown();
+        }
+      } else if (state.mode === 'air' && position.y <= ground) {
+        position.y = ground;
+        if (input.vertical <= 0 && (velocity.y < -1 || input.vertical < 0)) touchDown();
+        else velocity.y = Math.max(velocity.y, 0);
+      }
+
+      center.copy(position).y += CENTER_Y;
+      const normal = world!.resolveCollision(center, radius);
+      if (normal) {
+        position.copy(center).y -= CENTER_Y;
+        const into = velocity.dot(normal);
+        // 바위 위에 올라선 경우
+        if (world!.kind === 'surface' && normal.y > 0.7 && velocity.y <= 0 && (state.mode === 'ground' || input.vertical < 0)) touchDown();
+        else if (into < 0) velocity.addScaledVector(normal, -into);
+      }
+    }
+  }
+
+  /** 진행 방향으로 몸을 기울이고 선회할 때 뱅크한다 */
+  function orient(dt: number, camera: THREE.Camera): void {
+    let pitch = 0;
+    let bank = 0;
+    if (state.mode === 'space') {
+      object.rotation.set(0, 0, 0);
+      ref.multiplyQuaternions(camera.quaternion, FLIP);
+      // 직전 프레임 대비 기준 좌표계의 요 회전 속도
+      tmpQuat.copy(prevRef).invert().multiply(ref);
+      const yawRate = dt > 0 ? (2 * tmpQuat.y * Math.sign(tmpQuat.w || 1)) / dt : 0;
+      prevRef.copy(ref);
+      local.copy(velocity).applyQuaternion(invQuat.copy(ref).invert());
+      const fwd = local.z / SPACE_CRUISE;
+      pitch = fwd > 0 ? Math.min(fwd, 1) * 0.7 + THREE.MathUtils.clamp((local.z - SPACE_CRUISE) / 250, 0, 1) * 0.65 : Math.max(fwd, -1) * 0.3;
+      bank = THREE.MathUtils.clamp(-yawRate * 0.3 - (local.x / SPACE_CRUISE) * 0.4, -0.7, 0.7);
+      targetQuat.copy(ref);
+    } else {
+      object.rotation.set(0, yaw, 0);
+      targetQuat.identity();
+      if (state.mode === 'air') {
+        local.copy(velocity).applyAxisAngle(UP, -yaw);
+        pitch = THREE.MathUtils.clamp(local.z / AIR_BOOST, -0.25, 1) * 1.2;
+        if (local.z > 0) pitch += Math.min(local.z / AIR_CRUISE, 1) * 0.12;
+        bank = THREE.MathUtils.clamp(-local.x / 90, -0.45, 0.45);
+      }
+    }
+    targetQuat.multiply(tmpQuat.setFromAxisAngle(AXIS_Z, bank)).multiply(tmpQuat.setFromAxisAngle(AXIS_X, pitch));
+    pivot.quaternion.slerp(targetQuat, damp(7, dt));
+  }
+
+  function animate(dt: number): void {
+    const flat = Math.hypot(velocity.x, velocity.z);
+    let clip: MechClip = 'Idle';
+    let timeScale = 1;
+    landTimer = Math.max(0, landTimer - dt);
+
+    if (state.mode === 'ground') {
+      if (!state.grounded) clip = velocity.y > 1 ? 'Jump' : 'Fall';
+      else if (landTimer > 0 && flat < 6) clip = 'Land';
+      else if (flat > 0.8) {
+        const running = flat > (state.clip === 'Run' ? 14 : 16);
+        clip = running ? 'Run' : 'Walk';
+        timeScale = Math.max(0.4, flat / (running ? RUN : WALK));
+      }
+    } else {
+      // 경계에서 떨리지 않도록 히스테리시스
+      const speed = velocity.length();
+      const fast = state.mode === 'space' ? 60 : 32;
+      clip = speed > (state.clip === 'Fly' ? fast * 0.75 : fast) ? 'Fly' : 'Hover';
+    }
+    state.clip = clip;
+    animator.play(clip, timeScale);
+    animator.update(dt);
+  }
+
+  function throttleFor(input: InputState): number {
+    if (state.mode === 'ground') return 0;
+    if (state.boosting) return 1;
+    const pushing = input.move.x !== 0 || input.move.y !== 0 || input.vertical > 0;
+    if (state.mode === 'air') return pushing ? 0.6 : 0.35;
+    return input.brake && state.speed > 5 ? 0.45 : pushing || input.vertical !== 0 ? 0.6 : 0.08;
+  }
+
+  return {
+    object, position, velocity, state,
+    enterWorld(next, spawn) {
+      world = next;
+      next.scene.add(object, thrusters.sparks);
+      position.copy(spawn.position);
+      velocity.set(0, 0, 0);
+      yaw = spawn.yaw;
+      landTimer = 0;
+      exhausted = false;
+      state.boostFuel = 1;
+      state.boosting = false;
+      state.throttle = state.speed = 0;
+      if (next.kind === 'space') {
+        state.mode = 'space';
+        state.grounded = false;
+        state.altitude = null;
+        object.rotation.set(0, 0, 0);
+        pivot.quaternion.setFromAxisAngle(UP, yaw);
+        prevRef.copy(pivot.quaternion);
+      } else {
+        const ground = groundAt(position.x, position.z);
+        const airborne = position.y - ground > 1;
+        state.mode = airborne ? 'air' : 'ground';
+        state.grounded = !airborne;
+        if (!airborne && ground > -Infinity) position.y = ground;
+        state.altitude = ground > -Infinity ? position.y - ground : null;
+        object.rotation.set(0, yaw, 0);
+        pivot.quaternion.identity();
+      }
+      state.clip = state.mode === 'ground' ? 'Idle' : 'Hover';
+      animator.play(state.clip, 1);
+      animator.update(0);
+      thrusters.reset();
+    },
+    update(dt, input, camera) {
+      if (!world || dt <= 0) return;
+      if (state.mode === 'space') updateSpace(dt, input, camera);
+      else if (state.mode === 'air') updateAir(dt, input, camera);
+      else updateGround(dt, input, camera, world.gravity);
+      move(dt, input);
+
+      state.speed = velocity.length();
+      const ground = groundAt(position.x, position.z);
+      state.altitude = ground > -Infinity ? position.y - ground : null;
+
+      orient(dt, camera);
+      animate(dt);
+      state.throttle += (throttleFor(input) - state.throttle) * damp(8, dt);
+      if (state.mode === 'ground') state.throttle = 0;
+      thrusters.update(dt, state.throttle, state.boosting, velocity);
+    },
+  };
+}
