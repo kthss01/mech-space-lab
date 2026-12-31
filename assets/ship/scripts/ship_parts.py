@@ -24,6 +24,15 @@ ANKLE = V(2.95, -7.8, .34)
 DOOR_X = (.66, 2.02)                 # 다리 중심에서 덮개 경첩까지의 거리와 높이
 WHEEL_Y = (-8.35, -4.35)             # 앞다리 수납부의 y 범위
 
+TEXTS = {}   # 글자 정점 그룹 이름 → (중심, 글자의 가로축). 대칭 복사 때 글자를 바로 뒤집는 데 쓴다
+
+
+def text(module, bone, s, at, size, rot, *a, **k):
+    """hs.text에 글자의 실제 가로축을 함께 남긴다. 월드 축으로 뒤집으면 비스듬한 면에서 글자 한쪽이 묻힌다"""
+    o = hs.text(module, bone, s, at, size, rot, *a, **k); g = o.vertex_groups[-1]; g.name = f'TXT_{len(TEXTS)}'
+    TEXTS[g.name] = (Vector(at), (rot.to_matrix() @ Vector((1, 0, 0))).normalized()); return o
+
+
 LOW = set()   # 겉에서 거의 보이지 않아 텍스처를 적게 주는 오브젝트
 
 
@@ -387,7 +396,7 @@ def hull():
     for k, z in enumerate((3.62, 3.76)): tube(m, m, [(3.52, -6.4, z), (3.58, -4.4, z), (3.56, -2.2, z), (3.5, -1.75, z)], .045)
     for y in (-3.4, -3.0, -2.6, -2.2): cyl(m, m, (3.55, y, 5.0), (3.55, y, 5.3), .02, 'steel', 8, 0)
     label(BODY, 'uc', -5.1, .5, '28', 1.15, 'accent'); label(BODY, 'uc', -2.9, .82, 'NO STEP', .17); label(BODY, 'uc', 3.4, .82, 'NO STEP', .17); label(BODY, 'uc', -.6, .22, 'LIFT POINT', .15)
-    label(BODY, 'side', -5.4, .1, 'DURUMI  HT-28', .19); label(BODY, 'side', -3.0, .47, 'RESCUE', .15, 'accent'); label(BODY, 'lc', -3.6, .3, 'GND SERVICE', .15, 'white'); label(BODY, 'side', 9.4, .12, 'ESCAPE HATCH', .15)
+    label(BODY, 'side', -6.0, .17, 'DURUMI', .19); label(BODY, 'side', -4.8, .17, 'HT-28', .19); label(BODY, 'side', -3.0, .47, 'RESCUE', .15, 'accent'); label(BODY, 'lc', -3.6, .3, 'GND SERVICE', .15, 'white'); label(BODY, 'side', 9.4, .12, 'ESCAPE HATCH', .15)
     # 조종석 뒤로 드러나는 본체 앞면
     slab([(1.82, -8.42, 7.28), (2.72, -8.42, 5.7), (1.9, -8.42, 5.55), (1.78, -8.42, 6.7), (1.12, -8.42, 7.28)], (0, -1, 0), m, 'gray', .1, post=lambda q, n: inset(q, facing((0, -1, 0), .9, .2), .1, -.03, 'dark', 'frame'))
     rcs(m, surf(BODY, 'uc', 9.5, .45) + V(.06, 0, .08), (1, 0, .9), ((1, 0, .2), (0, 0, 1), (.4, 1, .3)), .9)

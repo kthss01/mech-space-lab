@@ -19,7 +19,7 @@
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P assets/ship/scripts/ship_make.py -- --size 4096
 ```
 
-그다음 Git Bash에서 `bash assets/ship/scripts/optimize.sh`를 실행하면 `public/models/ship.glb`가 갱신된다. 클립이나 소켓만 바꿨다면 `ship_make.py`에 `--skip-bake`를 붙인다.
+그다음 Git Bash에서 `bash assets/ship/scripts/optimize.sh`를 실행하면 `public/models/ship.glb`가 갱신된다. UV 배치가 실행할 때마다 달라지므로 클립이나 소켓만 바꿔도 처음부터 다시 굽는다.
 
 형태만 빠르게 볼 때:
 

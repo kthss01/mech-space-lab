@@ -10,7 +10,7 @@ import hs, ship_parts as parts, ship_materials as materials
 def assemble():
     """부품을 모듈별 메시로 합친다. 판마다 난수 색조(tone)와 텍스처 밀도(dens)를 속성으로 남긴다"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    hs.PARTS.clear(); parts.LOW.clear(); materials.create(); rnd = random.Random(5)
+    hs.PARTS.clear(); parts.LOW.clear(); parts.TEXTS.clear(); materials.create(); rnd = random.Random(5)
     for f in parts.ALL: f()
     mods = {}
     for ob, module, _ in hs.PARTS:
@@ -32,13 +32,12 @@ def assemble():
     return out
 
 
-def unflip_text(ob):
-    """대칭 복사로 뒤집힌 글자를 제자리에서 다시 뒤집는다"""
+def unflip_text(ob, shift):
+    """대칭 복사로 뒤집힌 글자를 글자의 가로축 방향으로 다시 뒤집는다. 표면과 나란한 채로 남는다"""
     for g in [g for g in ob.vertex_groups if g.name.startswith('TXT_')]:
-        _, ax, c = g.name.split('_'); ax = int(ax); c = float(c[:c.index('.') + 5]);   # 이름이 겹치면 붙는 .001을 뗀다
-        c = -c if ax == 0 else c
+        c, x = (v.copy() for v in parts.TEXTS[g.name]); c = c + shift; c.x = -c.x; x.x = -x.x
         ids = {v.index for v in ob.data.vertices if any(e.group == g.index for e in v.groups)}
-        for i in ids: ob.data.vertices[i].co[ax] = 2 * c - ob.data.vertices[i].co[ax]
+        for i in ids: v = ob.data.vertices[i]; v.co -= x * 2 * (v.co - c).dot(x)
         for p in ob.data.polygons:
             if p.vertices[0] in ids: p.flip()
 
@@ -49,7 +48,7 @@ def place(mods):
     def dup(o, name, shift, flip):
         r = o.copy(); r.data = o.data.copy(); r.name = r.data.name = name; bpy.context.scene.collection.objects.link(r)
         if shift: r.data.transform(S)
-        if flip: r.data.transform(Matrix.Scale(-1, 4, (1, 0, 0))); r.data.flip_normals(); unflip_text(r)
+        if flip: r.data.transform(Matrix.Scale(-1, 4, (1, 0, 0))); r.data.flip_normals(); unflip_text(r, S.translation if shift else Vector())
         r.vertex_groups.clear(); return r
     for k, o in mods.items():
         if k not in parts.SIDED: o.vertex_groups.clear(); out[k] = o; continue
