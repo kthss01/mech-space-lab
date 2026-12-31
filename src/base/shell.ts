@@ -64,7 +64,7 @@ export function buildShell(ctx: Context): void {
   body.add(mat.hazard, tiledBox(DW, 1.2, 0.4, 3), 0, DH + 0.6, D / 2 - 2.2);
   body.add(mat.cool, new THREE.BoxGeometry(DW, 0.4, 0.4), 0, DH - 0.2, D / 2 - 0.4);
   body.add(mat.steel, tiledBox(DW, 0.3, 1.5), 0, 0.02, D / 2 - 0.8);
-  const exitSign = disposer.add(new THREE.MeshBasicMaterial({ map: signTexture(disposer, '▲ 출항 게이트', '역장 가동 중 · 이륙 후 F', '#ffc24d') }));
+  const exitSign = disposer.add(new THREE.MeshBasicMaterial({ map: signTexture(disposer, '▲ 사출 갑판', '발판에 올라 F · 비행 이탈 가능', '#ffc24d') }));
   exitSign.color.setScalar(1.4);
   body.add(exitSign, new THREE.PlaneGeometry(32, 6), 0, DH + 8, D / 2 - 0.1, 0, Math.PI);
 

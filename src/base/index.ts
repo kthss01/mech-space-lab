@@ -3,13 +3,14 @@ import type { ParkingSpot, World } from '../core/types';
 import { createSunLight, Disposer } from '../world/common';
 import { createCollision } from './collision';
 import { createContext } from './context';
+import { createLaunchDeck } from './launch';
 import { ENTRY, MECH_BAYS } from './layout';
 import { createMaterials } from './materials';
 import { createOutside } from './outside';
 import { buildProps } from './props';
 import { buildShell } from './shell';
 
-export { MECH_BAYS, SHIP_PAD } from './layout';
+export { LAUNCH_PAD, MECH_BAYS, SHIP_PAD } from './layout';
 
 /**
  * 주차 목록. 지금 등록된 기체는 astra뿐이다.
@@ -26,11 +27,13 @@ export function createBaseWorld(renderer: THREE.WebGLRenderer): World {
   const collision = createCollision();
   const root = new THREE.Group();
   scene.add(root);
-  const ctx = createContext(disposer, root, createMaterials(disposer), collision);
+  const materials = createMaterials(disposer);
+  const ctx = createContext(disposer, root, materials, collision);
   buildShell(ctx);
   const animate = buildProps(ctx);
   ctx.build();
   const outside = createOutside(disposer, scene, renderer);
+  const launcher = createLaunchDeck(disposer, scene, materials);
 
   // 천장 조명 역할의 그림자 광원(벽과 천장은 그림자를 드리우지 않는다)
   const key = createSunLight(0xdfe8ff, 1.3, new THREE.Vector3(0.22, 1, 0.34).normalize());
@@ -59,6 +62,7 @@ export function createBaseWorld(renderer: THREE.WebGLRenderer): World {
     gravity: 9, exitAltitude: Infinity, destinations: [],
     spawn: ENTRY,
     parking: PARKING,
+    launch: launcher.deck,
     groundHeight: () => 0,
     resolveCollision: collision.resolve,
     update(dt, focus) {
@@ -68,6 +72,7 @@ export function createBaseWorld(renderer: THREE.WebGLRenderer): World {
       outside(time);
     },
     dispose() {
+      launcher.dispose();
       key.light.dispose();
       disposer.dispose();
     },

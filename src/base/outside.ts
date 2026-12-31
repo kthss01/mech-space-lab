@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createBeacons, createSkyDome, createStars, type Disposer } from '../world/common';
 import { GLSL_NOISE, rng } from '../world/noise';
 import { createPlanet } from '../world/planet';
-import { HANGAR } from './layout';
+import { CORRIDOR, HANGAR } from './layout';
 
 const { depth: D, doorWidth: DW, doorHeight: DH } = HANGAR;
 
@@ -30,7 +30,7 @@ export function createOutside(disposer: Disposer, scene: THREE.Scene, renderer: 
   const lights: { position: THREE.Vector3; color: number; size: number; phase: number }[] = [];
   for (let i = 0; i < 9; i++) {
     for (const side of [-1, 1]) {
-      lights.push({ position: new THREE.Vector3(side * (16 + i * 2), 0.5, D / 2 + 10 + i * 16), color: 0x40d8ff, size: 2.4, phase: 1 - (8 - i) / 9 });
+      lights.push({ position: new THREE.Vector3(side * (22 + i * 2), 0.5, CORRIDOR.end + 12 + i * 16), color: 0x40d8ff, size: 2.4, phase: 1 - (8 - i) / 9 });
     }
   }
   // 출입구 양옆 경고등
@@ -54,6 +54,7 @@ export function createOutside(disposer: Disposer, scene: THREE.Scene, renderer: 
         varying vec2 vUv;
         void main() {
           vec2 m = vUv * vec2(${DW}.0, ${DH}.0);
+          if (abs(m.x - ${DW / 2}.0) < ${CORRIDOR.width / 2}.0 && m.y < ${CORRIDOR.height}.0) discard;
           float edge = min(min(m.x, ${DW}.0 - m.x), min(m.y, ${DH}.0 - m.y));
           float scan = pow(0.5 + 0.5 * sin(m.y * 2.4 - uTime * 2.0), 8.0);
           float wave = pow(0.5 + 0.5 * sin(m.y * 0.22 + m.x * 0.05 - uTime * 0.9), 20.0);

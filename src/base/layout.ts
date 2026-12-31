@@ -23,5 +23,11 @@ export const MECH_BAYS: readonly SpawnPoint[] = [
 /** 비행선 착륙 패드(길이 30m 안팎). 출입구(+Z)를 바라본다 */
 export const SHIP_PAD: SpawnPoint = at(0, -48, 0);
 
+/** 사출 발판 위치. 출입구(+Z)를 바라본다 */
+export const LAUNCH_PAD: SpawnPoint = at(0, 66, 0);
+
+/** 사출 통로(출입구 바깥 +Z로 뻗는다) */
+export const CORRIDOR = { width: 36, height: 26, start: 90, end: 260 } as const;
+
 /** 도착 지점: 출입구 안쪽에서 격납고를 바라본다 */
 export const ENTRY: SpawnPoint = at(0, 48, Math.PI);
