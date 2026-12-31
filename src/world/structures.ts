@@ -26,7 +26,7 @@ export function createStructures(disposer: Disposer, scene: THREE.Scene, id: Sur
     white: std({ color: 0xd8d4cc, metalness: 0.2, roughness: 0.6, side: THREE.DoubleSide }),
     stone: std({ color: 0xb4875a, metalness: 0.02, roughness: 0.93 }),
     panel: std({ color: 0x1c2c58, metalness: 0.8, roughness: 0.25, side: THREE.DoubleSide }),
-    cyan: basic(0x40d8ff, 2.2),
+    cyan: basic(0x40d8ff, 1.45),
     violet: basic(0xb060ff, 2.0),
     amber: basic(0xffa838, 2.2),
   };
@@ -517,9 +517,9 @@ export function createStructures(disposer: Disposer, scene: THREE.Scene, id: Sur
             vec3 q = vec3(cos(a) * 4.0, h * 5.0 - uTime * 0.12, sin(a) * 4.0) + uSeed;
             float n = fbm(q * 1.3, 4);
             float facing = abs(dot(normalize(vNormal2), normalize(cameraPosition - vWorld)));
-            float alpha = smoothstep(0.3, 0.62, n) * (1.0 - smoothstep(0.55, 1.0, h)) * smoothstep(0.0, 0.08, h)
+            float alpha = smoothstep(0.22, 0.54, n) * (1.0 - smoothstep(0.55, 1.0, h)) * smoothstep(0.0, 0.08, h)
               * smoothstep(0.0, 0.55, facing) * smoothstep(4.0, 30.0, distance(cameraPosition, vWorld));
-            gl_FragColor = vec4(mix(vec3(0.33, 0.14, 0.05), vec3(0.72, 0.43, 0.2), n), alpha * 0.82);
+            gl_FragColor = vec4(mix(vec3(0.2, 0.075, 0.028), vec3(0.6, 0.32, 0.13), smoothstep(0.25, 0.7, n)), alpha * 0.96);
           }`,
         transparent: true, depthWrite: false, side: THREE.DoubleSide,
       }));

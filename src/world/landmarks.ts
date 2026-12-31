@@ -171,7 +171,7 @@ export function* createLandmarks(disposer: Disposer, scene: THREE.Scene, id: Sur
   // 착륙장
   const pad = new THREE.Mesh(
     disposer.add(new THREE.CircleGeometry(30, 64).rotateX(-Math.PI / 2)),
-    std({ map: createPadTexture(disposer, id === 'rocky' ? '#3fb8e0' : '#e8922c'), metalness: 0.55, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    std({ map: createPadTexture(disposer, id === 'rocky' ? '#3fb8e0' : '#e8922c'), metalness: 0.15, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   );
   pad.position.y = 0.06;
   pad.receiveShadow = true;
