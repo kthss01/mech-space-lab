@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import type { Destination, World } from '../core/types';
 import { createAsteroidBelt, type Sphere } from './asteroids';
+import { cachedBake } from './bakeCache';
+import { drain } from './build';
 import { createSkyDome, createStars, createSunLight, Disposer } from './common';
-import { GLSL_NOISE, rng } from './noise';
+import { GLSL_KEEP_LOOPS, GLSL_NOISE, rng } from './noise';
 import { createPlanet, createRing, renderCube } from './planet';
 import { createStation } from './station';
 
@@ -13,9 +15,11 @@ export const SPACE_SUN = new THREE.Vector3(0.74, 0.36, -0.42).normalize();
 function bakeNebula(renderer: THREE.WebGLRenderer, disposer: Disposer): THREE.CubeTexture {
   return renderCube(renderer, disposer, new THREE.ShaderMaterial({
     side: THREE.BackSide,
+    uniforms: { uZero: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       varying vec3 vDir;
+      ${GLSL_KEEP_LOOPS}
       ${GLSL_NOISE}
       void main() {
         vec3 d = normalize(vDir);
@@ -40,6 +44,13 @@ function bakeNebula(renderer: THREE.WebGLRenderer, disposer: Disposer): THREE.Cu
 }
 
 export function createSpaceWorld(renderer: THREE.WebGLRenderer): World {
+  return drain(buildSpaceWorld(renderer));
+}
+
+/** 무거운 단계 사이에서 yield해 여러 프레임에 나눠 만든다 */
+export function* buildSpaceWorld(renderer: THREE.WebGLRenderer): Generator<void, World> {
+  const nebula = cachedBake(renderer, 'nebula', (keep) => bakeNebula(renderer, keep));
+  yield;
   const disposer = new Disposer();
   const scene = new THREE.Scene();
   const random = rng(11);
@@ -56,7 +67,7 @@ export function createSpaceWorld(renderer: THREE.WebGLRenderer): World {
       col += vec3(1.0, 0.93, 0.82) * smoothstep(0.99955, 0.99972, s) * 14.0;
       col += vec3(1.0, 0.72, 0.42) * (pow(s, 900.0) * 2.2 + pow(s, 80.0) * 0.28 + pow(s, 9.0) * 0.045);
       gl_FragColor = vec4(col, 1.0);
-    }`, { uNebula: { value: bakeNebula(renderer, disposer) }, uSun: { value: SPACE_SUN } }));
+    }`, { uNebula: { value: nebula }, uSun: { value: SPACE_SUN } }));
   scene.add(createStars(disposer, 7000, random, 1));
 
   const sun = createSunLight(0xfff0dd, 3.4, SPACE_SUN);
@@ -80,8 +91,9 @@ export function createSpaceWorld(renderer: THREE.WebGLRenderer): World {
       position: new THREE.Vector3(-2500, 640, 3900), radius: 150, color: 0xc8c4bc,
     },
     {
-      id: 'station', name: '아르고 정거장', description: '회전 거주 링을 갖춘 궤도 연구 기지', kind: 'station',
-      position: new THREE.Vector3(250, 20, 620), radius: 130, color: 0x6fd8ff,
+      id: 'station', name: '아르고 정거장', description: '회전 거주 링과 대형 격납고를 갖춘 궤도 기지', kind: 'station',
+      // position은 생성 뒤 격납고 입구로 옮긴다
+      position: new THREE.Vector3(250, 20, 620), radius: 50, surface: 'base', landingRange: 130, color: 0x6fd8ff,
     },
   ];
   const [kargon, sahar, luma, argo] = destinations;
@@ -95,6 +107,7 @@ export function createSpaceWorld(renderer: THREE.WebGLRenderer): World {
     const planet = createPlanet(renderer, disposer, { style, radius: d.radius, atmosphere, sunDir: SPACE_SUN });
     planet.position.copy(d.position);
     scene.add(planet);
+    yield;
   }
   const ring = createRing(disposer, sahar.radius, SPACE_SUN);
   ring.position.copy(sahar.position);
@@ -103,6 +116,8 @@ export function createSpaceWorld(renderer: THREE.WebGLRenderer): World {
 
   const station = createStation(disposer, argo.position, new THREE.Vector3(0, 0, 0));
   scene.add(station.object);
+  // 거리 표시와 도킹 판정은 격납고 입구를 기준으로 한다
+  argo.position.copy(station.entrance);
 
   const colliders: Sphere[] = [
     ...[kargon, sahar, luma].map((d) => ({ center: d.position, radius: d.radius })),

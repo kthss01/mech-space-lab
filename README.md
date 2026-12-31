@@ -1,6 +1,6 @@
 # Mech Space Lab
 
-메카 로봇을 조종해 우주를 비행하고 행성에 착륙해 탐험하는 3D 웹게임.
+조종사가 되어 우주 기지에서 메카나 비행선에 올라타고, 사출기로 출발해 행성에 내려 탐험하는 3D 웹게임. 메카 네 종과 비행선 한 척을 탈 수 있다.
 
 - 플레이: https://kthss01.github.io/mech-space-lab/
 - 모델 갤러리: https://kthss01.github.io/mech-space-lab/gallery.html
@@ -17,9 +17,13 @@
 | C | 하강 |
 | Shift | 달리기, 부스트 |
 | V | 비행 전환 |
-| F | 착륙, 궤도로 이탈 |
+| G | 탑승, 하차 (연출 중에는 건너뛰기) |
+| F | 착륙, 궤도로 이탈, 기지에서 사출 |
 | X | 제동 (우주) |
 | Q / E | 롤 (우주) |
+| 마우스 왼쪽 / 오른쪽 | 발사 / 조준 (메카) |
+| R | 무기 교체 |
+| M | 음소거 |
 | H | 도움말 |
 
 ## 실행
@@ -29,7 +33,7 @@ npm install
 npm run dev
 ```
 
-`http://localhost:5173/mech-space-lab/`을 연다. `?autostart=1`은 시작 화면을 건너뛰고, `?world=rocky`나 `?world=desert`는 해당 행성에서 시작한다. `main`에 푸시하면 GitHub Actions가 Pages에 배포한다.
+`http://localhost:5173/mech-space-lab/`을 연다. `?autostart=1`은 시작 화면을 건너뛰고, `?world=base`, `?world=rocky`, `?world=desert`는 각각 우주 기지, 카르곤, 사하르에서 시작한다. 여기에 `&foot=1`을 붙이면 조종사로 걸어서, `&ground=1`을 붙이면 메카를 타고 지상에서 시작한다. `main`에 푸시하면 GitHub Actions가 Pages에 배포한다.
 
 ## 구조
 
@@ -37,9 +41,17 @@ npm run dev
 |---|---|
 | `src/core/types.ts` | 모듈 사이의 공통 계약 |
 | `src/mech/` | 메카 조종, 카메라, 애니메이션, 추진기 |
+| `src/pilot/` | 조종사 조작, 탑승·하차 연출, 기체 주차 |
+| `src/vehicles/` | 탈 수 있는 기체 목록과 생성 |
 | `src/world/` | 우주, 행성, 정거장, 지표 |
+| `src/base/` | 우주 기지 격납고와 사출기 |
+| `src/game/` | 월드 이동, 대기권 돌파, 순항 |
+| `src/weapons/`, `src/audio/` | 무기, 효과음 |
+| `src/ship/` | 비행선 조종 |
 | `src/ui/`, `src/gallery/` | HUD, 모델 갤러리 |
 | `assets/mech/` | 메카 원본과 생성 스크립트 (`.blend`, `.fbx`, PNG 텍스처는 Git LFS) |
+| `assets/mechs/` | 카펠라·돌멘·볼란스의 부품 정의와 원본 |
+| `assets/pilot/` | 조종사 원본과 생성 스크립트 |
 | `public/models/` | 웹용으로 최적화한 GLB |
 
 Blender 설치와 모델 제작 방법은 [docs/setup.md](docs/setup.md)에 있다.

@@ -9,3 +9,7 @@ __pycache__/
 # 압축 전 중간 결과물. optimize.sh로 public/models/mech.glb를 만든다
 assets/mech/glb/
 assets/mech/textures/mech_ao.png
+assets/mechs/*/glb/
+assets/mechs/*/textures/mech_ao.png
+assets/pilot/glb/
+assets/pilot/textures/mech_ao.png

@@ -44,11 +44,11 @@ export function createSurfaceSky(renderer: THREE.WebGLRenderer, disposer: Dispos
   const rocky = id === 'rocky';
   // 암석 행성 하늘: 고리를 두른 사하르와 위성 루마 / 사막 하늘: 위성과 카르곤
   const big = rocky
-    ? { dir: dir(-0.36, 0.215, 0.9), angle: 0.085, maps: bakePlanet(renderer, disposer, 'desert', 512) }
-    : { dir: dir(-0.42, 0.25, 0.87), angle: 0.075, maps: bakePlanet(renderer, disposer, 'moon', 512) };
+    ? { dir: dir(-0.36, 0.215, 0.9), angle: 0.085, maps: bakePlanet(renderer, 'desert', 512) }
+    : { dir: dir(-0.42, 0.25, 0.87), angle: 0.075, maps: bakePlanet(renderer, 'moon', 512) };
   const small = rocky
-    ? { dir: dir(0.45, 0.27, 0.8), angle: 0.04, maps: bakePlanet(renderer, disposer, 'moon', 256) }
-    : { dir: dir(0.62, 0.45, 0.62), angle: 0.035, maps: bakePlanet(renderer, disposer, 'rocky', 256) };
+    ? { dir: dir(0.45, 0.27, 0.8), angle: 0.04, maps: bakePlanet(renderer, 'moon', 256) }
+    : { dir: dir(0.62, 0.45, 0.62), angle: 0.035, maps: bakePlanet(renderer, 'rocky', 256) };
 
   const uniforms = {
     uZenith: { value: atmo.zenith }, uSun: { value: atmo.sunDir },
@@ -89,8 +89,12 @@ export function createSurfaceSky(renderer: THREE.WebGLRenderer, disposer: Dispos
       vec3 rd = normalize(vDir);
       float up = max(rd.y, 0.0);
       vec3 sky = mix(hazeColor(rd), uZenith, pow(smoothstep(0.0, 0.75, up), 0.6));
+      // 높이 올라가면 하늘이 어두워지고 지평선에만 대기 띠가 남는다
+      float high = smoothstep(280.0, 1050.0, cameraPosition.y);
+      vec3 limb = vec3(0.001, 0.0018, 0.005) + hazeColor(rd) * exp(-max(rd.y, 0.0) * 9.0) * 1.3;
+      sky = mix(sky, limb, high);
       // 대기 투과율
-      float trans = smoothstep(-0.02, 0.3, rd.y) * ${rocky ? '0.95' : '0.7'};
+      float trans = mix(smoothstep(-0.02, 0.3, rd.y) * ${rocky ? '0.95' : '0.7'}, smoothstep(-0.02, 0.06, rd.y), high);
       vec3 space = vec3(0.0);
 
       float tBig, tSmall;
@@ -119,7 +123,7 @@ export function createSurfaceSky(renderer: THREE.WebGLRenderer, disposer: Dispos
       // 옅은 높은 구름
       vec3 cp = vec3(rd.x, 0.0, rd.z) / (up + 0.12);
       float cloud = smoothstep(0.45, 0.85, fbm(cp * vec3(1.6, 1.0, 0.7) + fbm(cp * 3.0, 3), 5));
-      col += hazeColor(rd) * cloud * smoothstep(0.02, 0.2, up) * smoothstep(0.8, 0.2, up) * ${rocky ? '0.25' : '0.4'};
+      col += hazeColor(rd) * cloud * smoothstep(0.02, 0.2, up) * smoothstep(0.8, 0.2, up) * ${rocky ? '0.25' : '0.4'} * (1.0 - high);
 
       float s = max(dot(rd, uSun), 0.0);
       col += vec3(1.0, 0.9, 0.75) * smoothstep(0.9995, 0.9997, s) * 30.0;
@@ -127,9 +131,14 @@ export function createSurfaceSky(renderer: THREE.WebGLRenderer, disposer: Dispos
       gl_FragColor = vec4(col, 1.0);
     }`, uniforms));
 
-  if (rocky) {
-    const ringHole = { dir: big.dir, angle: big.angle * 1.8 };
-    group.add(createStars(disposer, 4500, rng(23), 0.7, [ringHole, { dir: small.dir, angle: small.angle }], true));
+  const ringHole = { dir: big.dir, angle: big.angle * 1.8 };
+  const stars = createStars(disposer, 4500, rng(23), 0.7, [ringHole, { dir: small.dir, angle: small.angle }], true);
+  if (!rocky) {
+    // 사막은 낮이라 높이 올라갔을 때만 별이 보인다
+    const amount = (stars.material as THREE.ShaderMaterial).uniforms.uAmount;
+    amount.value = 0;
+    stars.onBeforeRender = (_r, _s, camera) => { amount.value = THREE.MathUtils.smoothstep(camera.position.y, 500, 1100); };
   }
+  group.add(stars);
   return group;
 }

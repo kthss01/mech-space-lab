@@ -1,5 +1,5 @@
 import type { Input } from '../core/input';
-import type { MechState } from '../core/types';
+import type { HudData, MechState } from '../core/types';
 import { h, setText } from './dom';
 
 const STICK_RADIUS = 52;
@@ -84,6 +84,9 @@ export function createTouchControls(root: HTMLElement, input: Input) {
   const action = holdButton('', 'KeyF');
   action.classList.add('ui-touch-action');
 
+  const board = holdButton('', 'KeyG');
+  board.classList.add('ui-touch-action', 'ui-touch-board');
+
   // 스틱과 시점에 두 손을 쓰므로 부스트는 켜고 끄는 방식이다
   const boost = h('button', 'ui-touch-button', '부스트');
   boost.type = 'button';
@@ -95,17 +98,22 @@ export function createTouchControls(root: HTMLElement, input: Input) {
     input.setKey('ShiftLeft', boosting);
   });
 
-  const el = h('div', 'ui-touch', look, stick, h('div', 'ui-touch-buttons', fly, up, boost, down), action);
+  const el = h('div', 'ui-touch', look, stick, h('div', 'ui-touch-buttons', fly, up, boost, down), action, board);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
   root.prepend(el);
 
   return {
-    update(mech: Readonly<MechState>, prompt: string | null): void {
+    update(mech: Readonly<MechState>, prompt: string | null, crew: Pick<HudData, 'actor' | 'board'>, cinematic: boolean): void {
+      el.classList.toggle('cinematic', cinematic);
       const ground = mech.mode === 'ground';
       setText(up, ground ? '점프' : '상승');
       setText(boost, ground ? '달리기' : '부스트');
       down.hidden = ground;
-      fly.hidden = !ground;
+      fly.hidden = !ground || crew.actor?.kind === 'pilot';
+      // 키가 없는 문구는 알림이므로 버튼으로 만들지 않는다
+      const boardLabel = crew.board?.match(/^G\s+—\s+(.+)$/)?.[1];
+      board.hidden = !boardLabel;
+      if (boardLabel) setText(board, boardLabel);
       action.hidden = !prompt;
       if (prompt) setText(action, prompt.replace(/^F\s+—\s+/, ''));
     },

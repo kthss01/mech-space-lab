@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cachedBake } from './bakeCache';
 import { Disposer } from './common';
 import { rng } from './noise';
 import { GLSL_HAZE, type Atmosphere } from './surfaceSky';
@@ -51,6 +52,46 @@ function createDetailTexture(disposer: Disposer): THREE.DataTexture {
   return texture;
 }
 
+/** 갈라진 틈 무늬: 값이 클수록 금 간 자리다. 반복되는 보로노이 경계 */
+function createCrackTexture(disposer: Disposer): THREE.DataTexture {
+  const size = 256;
+  const cells = 7;
+  const random = rng(123);
+  const points = Array.from({ length: cells * cells }, (_, i) => [(i % cells) + random(), Math.floor(i / cells) + random()]);
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      // 선이 곧게 보이지 않도록 좌표를 흔든다
+      const u = (x / size) * cells + Math.sin((y / size) * Math.PI * 22) * 0.07 + Math.sin((y / size) * Math.PI * 58) * 0.03;
+      const v = (y / size) * cells + Math.sin((x / size) * Math.PI * 26) * 0.07 + Math.sin((x / size) * Math.PI * 46) * 0.03;
+      const cx = Math.floor(u);
+      const cy = Math.floor(v);
+      let a = 9;
+      let b = 9;
+      for (let j = cy - 1; j <= cy + 1; j++) {
+        for (let i = cx - 1; i <= cx + 1; i++) {
+          const wi = ((i % cells) + cells) % cells;
+          const wj = ((j % cells) + cells) % cells;
+          const p = points[wi + wj * cells];
+          const d = Math.hypot(u - (p[0] + i - wi), v - (p[1] + j - wj));
+          if (d < a) { b = a; a = d; } else if (d < b) b = d;
+        }
+      }
+      const o = (y * size + x) * 4;
+      data[o] = data[o + 1] = data[o + 2] = Math.max(0, 1 - (b - a) / 0.09) * 255;
+      data[o + 3] = 255;
+    }
+  }
+  const texture = disposer.add(new THREE.DataTexture(data, size, size));
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 const ALBEDO: Record<SurfaceId, string> = {
   rocky: /* glsl */ `
     float strata = texture2D(uDetail, vec2(vWPos.y / 52.0 + mid * 0.5, (vWPos.x + vWPos.z) / 420.0)).a;
@@ -77,11 +118,19 @@ const ALBEDO: Record<SurfaceId, string> = {
   `,
 };
 
-export function createTerrainMaterial(disposer: Disposer, id: SurfaceId, atmo: Atmosphere): THREE.MeshStandardMaterial {
-  const detail = createDetailTexture(disposer);
+/** 지면 디테일과 균열 텍스처. 두 행성이 함께 쓰며 한 번만 만든다 */
+export function terrainTextures(renderer: THREE.WebGLRenderer): { detail: THREE.DataTexture; cracks: THREE.DataTexture } {
+  return cachedBake(renderer, 'terrain-textures', (keep) => ({ detail: createDetailTexture(keep), cracks: createCrackTexture(keep) }));
+}
+
+export function createTerrainMaterial(
+  renderer: THREE.WebGLRenderer, disposer: Disposer, id: SurfaceId, atmo: Atmosphere,
+): THREE.MeshStandardMaterial {
+  const { detail, cracks } = terrainTextures(renderer);
   const material = disposer.add(new THREE.MeshStandardMaterial({ roughness: id === 'rocky' ? 0.86 : 0.93, metalness: 0.02 }));
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uDetail = { value: detail };
+    shader.uniforms.uCracks = { value: cracks };
     shader.uniforms.uHazeSun = { value: atmo.sunDir };
     shader.uniforms.uHazeColor = { value: atmo.horizon };
     shader.uniforms.uHazeGlow = { value: atmo.glow };
@@ -98,7 +147,7 @@ export function createTerrainMaterial(disposer: Disposer, id: SurfaceId, atmo: A
         vWPos = (modelMatrix * wp).xyz;
         vWNormal = normalize(mat3(modelMatrix) * wn);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDetail;\nvarying vec3 vWPos;\nvarying vec3 vWNormal;\n${GLSL_HAZE}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDetail;\nuniform sampler2D uCracks;\nvarying vec3 vWPos;\nvarying vec3 vWNormal;\n${GLSL_HAZE}`)
       .replace('#include <color_fragment>', /* glsl */ `
         #include <color_fragment>
         {
@@ -117,6 +166,10 @@ export function createTerrainMaterial(disposer: Disposer, id: SurfaceId, atmo: A
           float farFade = smoothstep(70.0, 320.0, length(vViewPosition));
           fine = mix(fine, 0.42, farFade);
           ${ALBEDO[id]}
+          // 가까운 평지의 균열. 군데군데만 나타난다
+          float crackNear = smoothstep(55.0, 14.0, length(vViewPosition)) * smoothstep(0.82, 0.95, wn.y);
+          float patchy = smoothstep(${id === 'rocky' ? '0.34, 0.5' : '0.52, 0.66'}, texture2D(uDetail, vWPos.xz / 43.0 + 0.7).a);
+          col *= 1.0 - 0.55 * crackNear * patchy * texture2D(uCracks, vWPos.xz / 13.0).r;
           diffuseColor.rgb = col;
         }`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `

@@ -60,7 +60,8 @@ export interface Destination {
   id: string;
   name: string;
   description: string;
-  kind: 'planet' | 'moon' | 'station';
+  /** site는 지표의 명소 */
+  kind: 'planet' | 'moon' | 'station' | 'site';
   position: THREE.Vector3;
   radius: number;
   /** 착륙 가능한 천체면 이동할 지상 월드 */
@@ -84,6 +85,18 @@ export interface ParkingSpot {
   at: SpawnPoint;
 }
 
+/** 기지의 사출기. 기체를 태워 우주로 쏘아 보내는 연출을 맡는다 */
+export interface LaunchDeck {
+  /** 이 기체를 지금 사출할 수 있는지(사출 자리 근처, 지상 상태) */
+  ready(vehicle: Vehicle): boolean;
+  /** 연출 시작. 기체와 카메라를 직접 움직인다 */
+  start(vehicle: Vehicle, camera: THREE.PerspectiveCamera): void;
+  /** 연출을 진행한다. 기지를 벗어나는 순간 true */
+  update(dt: number): boolean;
+  /** 우주에 나타날 때의 초기 속력(m/s) */
+  readonly exitSpeed: number;
+}
+
 export interface World {
   readonly id: WorldId;
   readonly name: string;
@@ -99,6 +112,9 @@ export interface World {
   readonly targets?: readonly Damageable[];
   /** 주차된 탑승물의 자리. 조종사가 걸어가서 탈 수 있다 */
   readonly parking?: readonly ParkingSpot[];
+  readonly launch?: LaunchDeck;
+  /** 걸어서 시작하는 자리. 없으면 착륙장 뒤쪽 */
+  readonly footSpawn?: SpawnPoint;
   /** 지형 높이. 우주에서는 null */
   groundHeight(x: number, z: number): number | null;
   /** 지형 외의 충돌체(행성, 정거장, 큰 바위)에서 position을 밀어낸다. 접촉 법선 또는 null */
@@ -127,6 +143,10 @@ export interface MechController {
   readonly position: THREE.Vector3;
   readonly velocity: THREE.Vector3;
   readonly state: Readonly<MechState>;
+  /** 카메라가 바라볼 몸의 높이(m). 없으면 spec.height, 그것도 없으면 MECH_HEIGHT */
+  readonly height?: number;
+  /** 기본 카메라 거리(m). 없으면 크기에서 정한다 */
+  readonly viewDistance?: number;
   /** 월드 진입: object를 world.scene에 붙이고 위치와 모드를 초기화한다 */
   enterWorld(world: World, spawn: SpawnPoint): void;
   update(dt: number, input: InputState, camera: THREE.Camera): void;
@@ -155,6 +175,8 @@ export interface Vehicle extends MechController {
   readonly spec: VehicleSpec;
   /** 조종석 해치. 1이면 완전히 열림 */
   setHatch(open: number): void;
+  /** 전원 0(대기)..1(정상). 발광부 밝기를 정하고, 0에서 올리는 동안에는 몸을 일으키는 기동 동작을 한다 */
+  setPower?(level: number): void;
 }
 
 /**
@@ -181,7 +203,7 @@ export interface CameraRig {
 export interface HudMarker {
   id: string;
   name: string;
-  kind: Destination['kind'];
+  kind: Destination['kind'] | 'vehicle';
   color: number;
   /** 표면까지의 거리(m) */
   distance: number;
@@ -200,16 +222,33 @@ export interface HudData {
   /** "F 착륙" 같은 상황별 안내 */
   prompt: string | null;
   fps: number;
+  /** 지금 조종하는 대상. 없으면 메카로 본다 */
+  actor?: { kind: 'pilot' | VehicleSpec['kind']; name: string };
+  /** 탑승·하차 안내("G — 하차") 또는 잠깐 보여 줄 알림 */
+  board?: string | null;
+  /** 걸어 다닐 때 가장 가까운 기체 */
+  nearVehicle?: { name: string; distance: number } | null;
+  /** 연출 중이면 계기판을 숨기고 위아래를 가린다 */
+  cinematic?: boolean;
+}
+
+/** 시작 화면에서 고른 출발 방법 */
+export interface StartChoice {
+  place: WorldId;
+  /** true면 조종사로 걸어서 시작한다 */
+  onFoot: boolean;
 }
 
 export interface GameUi {
   /** 로딩 진행률 0..1 */
   setLoading(progress: number, label: string): void;
-  /** 시작 화면을 보여 주고 사용자가 고른 출발 장소를 돌려준다 */
-  waitForStart(): Promise<WorldId>;
+  /** 시작 화면을 보여 주고 사용자가 고른 출발 방법을 돌려준다 */
+  waitForStart(): Promise<StartChoice>;
   update(data: HudData): void;
   /** 월드 전환용 화면 가림. 애니메이션이 끝나면 완료된다 */
   fade(to: 'in' | 'out', label?: string): Promise<void>;
+  /** 다음 fade에 쓸 가림 색. flash는 흰 섬광으로 빠르게 덮는다 */
+  setFadeStyle(style: 'normal' | 'flash'): void;
   toggleHelp(): void;
   showError(message: string): void;
 }

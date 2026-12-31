@@ -1,4 +1,4 @@
-import type { GameUi, WorldId } from '../core/types';
+import type { GameUi, StartChoice } from '../core/types';
 import { controlList } from './controls';
 import { h, setText } from './dom';
 import { createHud } from './hud';
@@ -16,7 +16,8 @@ export function createUi(root: HTMLElement): GameUi {
   help.hidden = true;
   const fadeLabel = h('span');
   const cover = h('div', 'ui-fade', fadeLabel);
-  cover.style.transitionDuration = `${FADE_MS}ms`;
+  // 섬광은 순식간에 덮고 천천히 걷힌다
+  let flash = false;
   root.append(hud.el, help, cover, loading.el);
 
   let waiting = false;
@@ -36,12 +37,12 @@ export function createUi(root: HTMLElement): GameUi {
     },
     waitForStart() {
       waiting = true;
-      return new Promise<WorldId>((resolve) => {
-        const screen = createStartScreen((place) => {
+      return new Promise<StartChoice>((resolve) => {
+        const screen = createStartScreen((choice) => {
           waiting = false;
           screen.remove();
           enterGame();
-          resolve(place);
+          resolve(choice);
         });
         loading.el.remove();
         root.append(screen);
@@ -55,8 +56,14 @@ export function createUi(root: HTMLElement): GameUi {
     },
     fade(to, label) {
       if (label !== undefined) setText(fadeLabel, label);
+      const ms = !flash ? FADE_MS : to === 'out' ? 120 : 900;
+      cover.style.transitionDuration = `${ms}ms`;
       cover.classList.toggle('on', to === 'out');
-      return new Promise((resolve) => setTimeout(resolve, FADE_MS));
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    },
+    setFadeStyle(style) {
+      flash = style === 'flash';
+      cover.classList.toggle('flash', flash);
     },
     toggleHelp() {
       if (playing && !failed) help.hidden = !help.hidden;

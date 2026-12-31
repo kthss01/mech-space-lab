@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MECH_CLIPS, THRUSTER_PREFIX, type MechClip } from '../core/types';
 
-// mech.glb가 없을 때 쓰는 높이 8m 임시 인간형 메카. 클립도 코드로 만들어 실제 모델과 같은 경로를 탄다.
+// GLB가 없을 때 쓰는 높이 8m 임시 인간형 메카. 클립도 코드로 만들어 실제 모델과 같은 경로를 탄다.
 
 const HIP_Y = 4;
 const THIGH = 1.85;

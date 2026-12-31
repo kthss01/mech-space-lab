@@ -95,7 +95,14 @@ const SPARK_FRAG = /* glsl */ `
 
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
 
-export function createThrusters(container: THREE.Object3D, sockets: THREE.Object3D[]) {
+/**
+ * 포인트 라이트는 게임 전체에 하나만 둔다. 개수가 바뀌면 모든 셰이더를 다시 컴파일하므로
+ * 항상 켜 두고 밝기만 바꾸며, 분사 중인 기체로 옮겨 단다.
+ */
+const light = new THREE.PointLight(0x66aaff, 0, 40, 2);
+
+/** size: 8m 메카를 1로 본 불꽃 크기 배율 */
+export function createThrusters(container: THREE.Object3D, sockets: THREE.Object3D[], size = 1) {
   const uTime = { value: 0 };
   const uPower = { value: 0 };
   const uBoost = { value: 0 };
@@ -118,10 +125,12 @@ export function createThrusters(container: THREE.Object3D, sockets: THREE.Object
     return { socket, group, flame, glow };
   });
 
-  // 포인트 라이트는 하나만. 셰이더 재컴파일을 피하려고 항상 켜 두고 밝기만 바꾼다.
-  const light = new THREE.PointLight(0x66aaff, 0, 40, 2);
-  light.position.set(0, 3, -3);
-  container.add(light);
+  function claimLight(): void {
+    if (light.parent === container) return;
+    light.position.set(0, 3, -3).multiplyScalar(size);
+    container.add(light);
+  }
+  if (!light.parent) claimLight();
 
   // 파티클은 월드 좌표계에서 움직인다
   const positions = new Float32Array(PARTICLES * 3);
@@ -154,7 +163,7 @@ export function createThrusters(container: THREE.Object3D, sockets: THREE.Object
       lives.fill(0);
       lifeAttr.needsUpdate = true;
       uPower.value = uBoost.value = 0;
-      light.intensity = 0;
+      if (light.parent === container) light.intensity = 0;
       for (const f of flames) f.group.visible = false;
     },
     update(dt: number, throttle: number, boosting: boolean, velocity: THREE.Vector3): void {
@@ -164,7 +173,8 @@ export function createThrusters(container: THREE.Object3D, sockets: THREE.Object
       const power = uPower.value < 0.02 ? 0 : uPower.value;
       const boost = uBoost.value;
       const flicker = 0.92 + 0.08 * Math.sin(uTime.value * 47) * Math.sin(uTime.value * 31);
-      light.intensity = power * (40 + boost * 50) * flicker;
+      if (power > 0) claimLight();
+      if (light.parent === container) light.intensity = power * (40 + boost * 50) * flicker;
 
       container.updateWorldMatrix(true, true);
       container.getWorldQuaternion(invQuat).invert();
@@ -176,9 +186,9 @@ export function createThrusters(container: THREE.Object3D, sockets: THREE.Object
         f.socket.matrixWorld.decompose(pos, quat, scale);
         container.worldToLocal(f.group.position.copy(pos));
         f.group.quaternion.multiplyQuaternions(invQuat, quat);
-        const radius = 0.3 + 0.12 * boost;
-        f.flame.scale.set(radius, (0.8 + 2.4 * power + 3.5 * boost) * flicker, radius);
-        f.glow.scale.setScalar((0.35 + 0.35 * power + 0.3 * boost) * flicker);
+        const radius = (0.3 + 0.12 * boost) * size;
+        f.flame.scale.set(radius, (0.8 + 2.4 * power + 3.5 * boost) * flicker * size, radius);
+        f.glow.scale.setScalar((0.35 + 0.35 * power + 0.3 * boost) * flicker * size);
       }
 
       // 새 파티클을 소켓에 번갈아 배치

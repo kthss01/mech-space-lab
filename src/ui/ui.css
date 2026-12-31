@@ -66,11 +66,18 @@
 .ui-fuel.low .ui-bar i { background: var(--warn); }
 .ui-fuel.low .ui-fuel-value { color: var(--warn); }
 .ui-system-foot { margin-top: 0.6em; font-size: 0.78em; color: var(--muted); }
-.ui-prompt {
+.ui-near-name { font-weight: 600; }
+.ui-prompts {
   position: absolute;
   left: 50%;
   bottom: 9em;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5em;
+}
+.ui-prompt {
   display: flex;
   gap: 0.6em;
   align-items: center;
@@ -80,6 +87,23 @@
   border-radius: 2px;
   white-space: nowrap;
 }
+
+/* 연출 중: 계기판을 치우고 위아래를 가린다 */
+.ui-hud::before, .ui-hud::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 9%;
+  background: #000;
+  transform: scaleY(0);
+  transition: transform 0.35s ease-out;
+}
+.ui-hud::before { top: 0; transform-origin: top; }
+.ui-hud::after { bottom: 0; transform-origin: bottom; }
+.ui-hud.cinematic::before, .ui-hud.cinematic::after { transform: none; }
+.ui-hud.cinematic .ui-panel, .ui-hud.cinematic .ui-markers { visibility: hidden; }
+.ui-hud.cinematic .ui-prompts { bottom: 2.6%; z-index: 1; }
 
 /* 목적지 마커: 원점이 화면 좌표이고 자식은 원점 기준으로 배치한다 */
 .ui-markers { position: absolute; inset: 0; }
@@ -95,6 +119,7 @@
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
 .ui-marker[data-kind='moon'] .ui-marker-icon { left: -6px; top: -6px; width: 12px; height: 12px; }
+.ui-marker[data-kind='vehicle'] .ui-marker-icon { left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 0; }
 .ui-marker[data-kind='station'] .ui-marker-icon { left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 0; transform: rotate(45deg); }
 .ui-marker-arrow { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; display: none; }
 .ui-marker-arrow::before {
@@ -142,6 +167,7 @@
   transition-property: opacity, visibility;
 }
 .ui-fade.on { opacity: 1; visibility: visible; }
+.ui-fade.flash { background: #fff; }
 
 /* 전체 화면 */
 .ui-screen { position: absolute; inset: 0; display: flex; overflow: auto; pointer-events: auto; }
@@ -184,7 +210,7 @@
 .ui-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-underline-offset: 0.25em; }
 .ui-link:hover { color: var(--accent); }
 
-.ui-places { gap: 0.6em; margin-bottom: 0.75em; }
+.ui-places { gap: 0.6em; margin-top: 0.5em; margin-bottom: 0.75em; }
 .ui-places .ui-button { min-width: 7.5em; padding: 0.5em 1em; }
 .ui-button-alt { background: transparent; color: var(--text); }
 .ui-button-alt:hover { background: rgba(217, 166, 72, 0.2); }
@@ -236,8 +262,11 @@
   border-color: var(--accent);
   white-space: nowrap;
 }
+.ui-touch-action.ui-touch-board { bottom: calc(248px + env(safe-area-inset-bottom)); }
 .touch .ui-hud { font-size: 11px; }
-.touch .ui-prompt, .touch .ui-system-foot, .touch .ui-target-desc { display: none; }
+.touch .ui-prompts { bottom: 330px; }
+/* 안내는 터치 버튼이 대신하지만 키가 없는 알림은 그대로 보여 준다 */
+.touch .ui-prompt:has(kbd:not([hidden])), .touch .ui-system-foot, .touch .ui-target-desc { display: none; }
 .touch .ui-location, .touch .ui-flight { left: 10px; }
 .touch .ui-target, .touch .ui-system { right: 10px; width: 14em; }
 .touch .ui-location, .touch .ui-target { top: 10px; }
@@ -246,7 +275,12 @@
 .touch .ui-value { font-size: 1.7em; }
 @media (orientation: landscape) and (max-height: 500px) {
   .touch .ui-touch-action { bottom: 28px; }
+  .touch .ui-touch-board { bottom: 86px; }
+  .touch .ui-prompts { bottom: 150px; }
 }
+/* 연출 중에는 건너뛰기만 구석에 남긴다 */
+.ui-touch.cinematic .ui-stick, .ui-touch.cinematic .ui-touch-buttons { visibility: hidden; }
+.touch .ui-touch.cinematic .ui-touch-board { left: auto; right: max(20px, env(safe-area-inset-right)); bottom: calc(9% + 16px); transform: none; }
 
 /* 좁은 화면 */
 @media (max-width: 700px) {

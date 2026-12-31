@@ -1,20 +1,12 @@
 import * as THREE from 'three';
-import { MECH_RADIUS, type InputState, type MechClip, type MechController, type MechState, type World } from '../core/types';
+import { HATCH_CLIP, MECH_CLIPS, type InputState, type MechClip, type MechState, type Vehicle, type VehicleSpec, type World } from '../core/types';
 import { createAnimator } from './animator';
-import { loadMechModel } from './model';
+import { loadModel } from './model';
 import { createThrusters } from './thrusters';
-import { CENTER_Y, damp } from './util';
+import { damp } from './util';
 
-const WALK = 8;
-const RUN = 20;
-/** 발이 미끄러지지 않는 클립 원래의 이동 속도(m/s). assets/mech/scripts/rig.py의 보폭과 주기에서 나온다 */
-const WALK_CLIP = 6.2;
-const RUN_CLIP = 13.5;
-const JUMP_HEIGHT = 9;
-const AIR_CRUISE = 45;
-const AIR_BOOST = 140;
-const SPACE_CRUISE = 120;
-const SPACE_BOOST = 450;
+/** 메카 규격에 ground가 빠졌을 때의 보행 성능 */
+const DEFAULT_GROUND = { walk: 8, run: 20, walkClip: 6.2, runClip: 13.5, jumpHeight: 9 };
 /** 서브스텝 하나가 이동하는 최대 거리(m) */
 const MAX_STEP = 2;
 /** 비행 중 시선 상하각의 불감대. 살짝 내려다보는 기본 시점에서 고도가 유지된다 */
@@ -26,12 +18,16 @@ const AXIS_Z = new THREE.Vector3(0, 0, 1);
 /** 카메라 전방(-Z)을 메카 전방(+Z)으로 바꾸는 회전 */
 const FLIP = new THREE.Quaternion().setFromAxisAngle(UP, Math.PI);
 
-export async function createMech(onProgress: (p: number) => void): Promise<MechController> {
-  const model = await loadMechModel(onProgress);
+/** 규격에 맞는 크기와 속도로 움직이는 메카를 만든다 */
+export async function createMech(spec: VehicleSpec, onProgress: (p: number) => void = () => {}): Promise<Vehicle> {
+  const model = await loadModel(spec.file, spec.height, onProgress);
+  const { walk, run, walkClip, runClip, jumpHeight } = spec.ground ?? DEFAULT_GROUND;
+  const { air, space } = spec;
+  const CENTER_Y = spec.height / 2;
 
   // object(위치와 방위) > pivot(몸 중심 기준 기울임) > model
   const object = new THREE.Group();
-  object.name = 'Mech';
+  object.name = spec.id;
   const pivot = new THREE.Group();
   pivot.position.y = CENTER_Y;
   const holder = new THREE.Group();
@@ -40,8 +36,19 @@ export async function createMech(onProgress: (p: number) => void): Promise<MechC
   pivot.add(holder);
   object.add(pivot);
 
-  const animator = createAnimator(model.root, model.clips);
-  const thrusters = createThrusters(holder, model.thrusters);
+  const animator = createAnimator(model.root, model.clips, MECH_CLIPS, HATCH_CLIP);
+  const thrusters = createThrusters(holder, model.thrusters, spec.height / 8);
+
+  // 전원에 따라 밝기를 바꿀 발광 재질
+  const glows = new Map<THREE.MeshStandardMaterial, number>();
+  model.root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (m instanceof THREE.MeshStandardMaterial && (m.emissiveMap || m.emissive.getHex())) glows.set(m, m.emissiveIntensity);
+    }
+  });
+  let power = 1;
+  let rising = false;
 
   const position = object.position;
   const velocity = new THREE.Vector3();
@@ -106,13 +113,13 @@ export async function createMech(onProgress: (p: number) => void): Promise<MechC
     wish.set(0, 0, 0).addScaledVector(forward, input.move.y).addScaledVector(right, input.move.x);
     if (wish.lengthSq() > 1) wish.normalize();
     const moving = wish.lengthSq() > 0;
-    const top = input.boost ? RUN : WALK;
+    const top = input.boost ? run : walk;
 
     // 수평 속도는 가감속 한도 안에서 목표를 따라간다
     const dx = wish.x * top - velocity.x;
     const dz = wish.z * top - velocity.z;
     const gap = Math.hypot(dx, dz);
-    const accel = (state.grounded ? (moving ? 55 : 70) : moving ? 20 : 4) * dt;
+    const accel = (state.grounded ? (moving ? 2.75 : 3.5) : moving ? 1 : 0.2) * run * dt;
     const k = gap > accel ? accel / gap : 1;
     velocity.x += dx * k;
     velocity.z += dz * k;
@@ -124,7 +131,7 @@ export async function createMech(onProgress: (p: number) => void): Promise<MechC
     if (state.grounded) {
       if (input.pressed.toggleFlight) takeOff(14);
       else if (input.pressed.jump) {
-        velocity.y = Math.sqrt(2 * gravity * JUMP_HEIGHT);
+        velocity.y = Math.sqrt(2 * gravity * jumpHeight);
         state.grounded = false;
         landTimer = 0;
       }
@@ -149,7 +156,7 @@ export async function createMech(onProgress: (p: number) => void): Promise<MechC
     const thrusting = wish.lengthSq() > 0 || input.vertical !== 0;
     const boosting = burnFuel(dt, input.boost && thrusting, 1 / 9);
     state.boosting = boosting;
-    wish.multiplyScalar(boosting ? AIR_BOOST : AIR_CRUISE);
+    wish.multiplyScalar(boosting ? air.boost : air.cruise);
     wish.y += input.vertical * (boosting ? 60 : 28);
     velocity.lerp(wish, damp(input.brake ? 5 : thrusting ? 2 : 2.8, dt));
 
@@ -173,7 +180,7 @@ export async function createMech(onProgress: (p: number) => void): Promise<MechC
     if (input.brake) {
       velocity.multiplyScalar(Math.exp(-3 * dt));
     } else if (wish.lengthSq() > 0) {
-      wish.normalize().multiplyScalar(boosting ? SPACE_BOOST : SPACE_CRUISE);
+      wish.normalize().multiplyScalar(boosting ? space.boost : space.cruise);
       velocity.lerp(wish, damp(boosting ? 1.6 : 1.2, dt));
     } else {
       velocity.multiplyScalar(Math.exp(-0.25 * dt)); // 약한 감속 보조
@@ -184,7 +191,7 @@ export async function createMech(onProgress: (p: number) => void): Promise<MechC
   function move(dt: number, input: InputState): void {
     const steps = THREE.MathUtils.clamp(Math.ceil((velocity.length() * dt) / MAX_STEP), 1, 16);
     const h = dt / steps;
-    const radius = world!.kind === 'space' ? CENTER_Y : MECH_RADIUS;
+    const radius = world!.kind === 'space' ? CENTER_Y : spec.radius;
 
     for (let i = 0; i < steps; i++) {
       position.addScaledVector(velocity, h);
@@ -230,18 +237,18 @@ export async function createMech(onProgress: (p: number) => void): Promise<MechC
       const yawRate = dt > 0 ? (2 * tmpQuat.y * Math.sign(tmpQuat.w || 1)) / dt : 0;
       prevRef.copy(ref);
       local.copy(velocity).applyQuaternion(invQuat.copy(ref).invert());
-      const fwd = local.z / SPACE_CRUISE;
-      pitch = fwd > 0 ? Math.min(fwd, 1) * 0.7 + THREE.MathUtils.clamp((local.z - SPACE_CRUISE) / 250, 0, 1) * 0.65 : Math.max(fwd, -1) * 0.3;
-      bank = THREE.MathUtils.clamp(-yawRate * 0.3 - (local.x / SPACE_CRUISE) * 0.4, -0.7, 0.7);
+      const fwd = local.z / space.cruise;
+      pitch = fwd > 0 ? Math.min(fwd, 1) * 0.7 + THREE.MathUtils.clamp((local.z - space.cruise) / ((space.boost - space.cruise) * 0.76), 0, 1) * 0.65 : Math.max(fwd, -1) * 0.3;
+      bank = THREE.MathUtils.clamp(-yawRate * 0.3 - (local.x / space.cruise) * 0.4, -0.7, 0.7);
       targetQuat.copy(ref);
     } else {
       object.rotation.set(0, yaw, 0);
       targetQuat.identity();
       if (state.mode === 'air') {
         local.copy(velocity).applyAxisAngle(UP, -yaw);
-        pitch = THREE.MathUtils.clamp(local.z / AIR_BOOST, -0.25, 1) * 1.2;
-        if (local.z > 0) pitch += Math.min(local.z / AIR_CRUISE, 1) * 0.12;
-        bank = THREE.MathUtils.clamp(-local.x / 90, -0.45, 0.45);
+        pitch = THREE.MathUtils.clamp(local.z / air.boost, -0.25, 1) * 1.2;
+        if (local.z > 0) pitch += Math.min(local.z / air.cruise, 1) * 0.12;
+        bank = THREE.MathUtils.clamp(-local.x / (air.cruise * 2), -0.45, 0.45);
       }
     }
     targetQuat.multiply(tmpQuat.setFromAxisAngle(AXIS_Z, bank)).multiply(tmpQuat.setFromAxisAngle(AXIS_X, pitch));
@@ -256,17 +263,24 @@ export async function createMech(onProgress: (p: number) => void): Promise<MechC
 
     if (state.mode === 'ground') {
       if (!state.grounded) clip = velocity.y > 1 ? 'Jump' : 'Fall';
-      else if (landTimer > 0 && flat < 6) clip = 'Land';
+      else if (landTimer > 0 && flat < walk * 0.75) clip = 'Land';
       else if (flat > 0.8) {
-        const running = flat > (state.clip === 'Run' ? 10.5 : 12.5);
+        const running = flat > walk + (run - walk) * (state.clip === 'Run' ? 0.21 : 0.375);
         clip = running ? 'Run' : 'Walk';
-        timeScale = Math.max(0.4, flat / (running ? RUN_CLIP : WALK_CLIP));
+        timeScale = Math.max(0.4, flat / (running ? runClip : walkClip));
       }
     } else {
       // 경계에서 떨리지 않도록 히스테리시스
       const speed = velocity.length();
-      const fast = state.mode === 'space' ? 60 : 32;
+      const fast = state.mode === 'space' ? space.cruise * 0.5 : air.cruise * 0.71;
       clip = speed > (state.clip === 'Fly' ? fast * 0.75 : fast) ? 'Fly' : 'Hover';
+    }
+    if (rising) {
+      // 한 번 몸을 낮췄다가 일으킨다
+      state.clip = 'Land';
+      animator.seek('Land', 0.04 + power * 0.96);
+      animator.update(dt);
+      return;
     }
     state.clip = clip;
     animator.play(clip, timeScale);
@@ -282,7 +296,20 @@ export async function createMech(onProgress: (p: number) => void): Promise<MechC
   }
 
   return {
-    object, position, velocity, state,
+    spec, object, position, velocity, state,
+    height: spec.height,
+    setHatch(open) {
+      animator.setOverlay(open);
+    },
+    setPower(level) {
+      rising = level > 0 && level < 1 && (rising || level > power);
+      power = level;
+      // 눈과 표시등은 깜박이며 켜지고, 정상 밝기보다 잠깐 밝아졌다가 가라앉는다
+      const lit = THREE.MathUtils.smoothstep(level, 0.25, 0.7);
+      const flicker = rising && level > 0.25 && level < 0.5 && Math.sin(level * 160) < 0 ? 0.25 : 1;
+      const surge = rising ? 1 + 1.2 * Math.sin(Math.PI * THREE.MathUtils.clamp((level - 0.55) / 0.45, 0, 1)) : 1;
+      for (const [m, base] of glows) m.emissiveIntensity = base * (0.08 + 0.92 * lit * flicker * surge);
+    },
     enterWorld(next, spawn) {
       world = next;
       next.scene.add(object, thrusters.sparks);

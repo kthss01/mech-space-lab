@@ -4,6 +4,41 @@
     "name": "아스트라 VX-01",
     "description": "지상 보행과 대기권·우주 비행을 모두 수행하는 높이 8m의 탐사용 메카입니다.",
     "file": "mech.glb",
-    "renders": ["renders/quarter.webp", "renders/back.webp", "renders/bust.webp", "renders/run.webp"]
+    "renders": ["renders/quarter.webp", "renders/back.webp", "renders/bust.webp", "renders/run.webp", "renders/cockpit.webp"]
+  },
+  {
+    "id": "capella",
+    "name": "카펠라 SR-02",
+    "description": "발목이 높은 다리로 빠르게 달리는 높이 7m의 경량 정찰형입니다. 등의 레이돔과 넓은 센서 머리로 주변을 살피고, 돌출된 캐노피로 탑승합니다.",
+    "file": "capella.glb",
+    "renders": ["renders/capella-quarter.webp", "renders/capella-back.webp", "renders/capella-bust.webp", "renders/capella-run.webp", "renders/capella-cockpit.webp"]
+  },
+  {
+    "id": "dolmen",
+    "name": "돌멘 HB-03",
+    "description": "두꺼운 장갑과 등의 쌍포, 어깨 미사일실을 갖춘 중장갑 포격형입니다. 머리 위의 석판과 기둥 같은 다리로 포격 반동을 버팁니다.",
+    "file": "dolmen.glb",
+    "renders": ["renders/dolmen-quarter.webp", "renders/dolmen-back.webp", "renders/dolmen-bust.webp", "renders/dolmen-run.webp", "renders/dolmen-cockpit.webp"]
+  },
+  {
+    "id": "volans",
+    "name": "볼란스 AX-04",
+    "description": "X자로 펼치는 날개 추진기 네 장을 단 고기동 우주형입니다. 지상에서는 날개를 접고, 날아오르면 활짝 펼칩니다.",
+    "file": "volans.glb",
+    "renders": ["renders/volans-quarter.webp", "renders/volans-back.webp", "renders/volans-bust.webp", "renders/volans-run.webp", "renders/volans-cockpit.webp"]
+  },
+  {
+    "id": "ship",
+    "name": "두루미 HT-28",
+    "description": "메카 한 대를 실을 수 있는 화물칸과 수직 이착륙 노즐, 접히는 착륙 다리를 갖춘 길이 30m의 수송·탐사선입니다.",
+    "file": "ship.glb",
+    "renders": ["renders/ship_quarter.webp", "renders/ship_back.webp", "renders/ship_cockpit.webp", "renders/ship_flight.webp"]
+  },
+  {
+    "id": "pilot",
+    "name": "조종사",
+    "description": "메카를 타고 내리는 키 1.8m의 우주복 조종사입니다. 등에 생명유지장치를 멥니다.",
+    "file": "pilot.glb",
+    "renders": ["renders/pilot_quarter.webp", "renders/pilot_back.webp", "renders/pilot_bust.webp", "renders/pilot_run.webp"]
   }
 ]

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { cachedBake } from './bakeCache';
 import { Disposer } from './common';
-import { GLSL_NOISE } from './noise';
+import { GLSL_KEEP_LOOPS, GLSL_NOISE } from './noise';
 
 export type PlanetStyle = 'rocky' | 'desert' | 'moon';
 
@@ -11,7 +12,7 @@ float craters(vec3 p, float freq, float density) {
   p *= freq;
   vec3 base = floor(p - 0.5);
   float h = 0.0;
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 8 + LOOP_EXTRA; i++) {
     vec3 c = base + vec3(float(i & 1), float((i >> 1) & 1), float((i >> 2) & 1));
     vec3 r = hash33(c);
     if (hash13(c + 7.7) > density) continue;
@@ -25,7 +26,7 @@ float craters(vec3 p, float freq, float density) {
 }
 float ridge(vec3 p, int oct) {
   float s = 0.0, a = 0.5;
-  for (int i = 0; i < oct; i++) {
+  for (int i = 0; i < oct + LOOP_EXTRA; i++) {
     float n = 1.0 - abs(vnoise(p) * 2.0 - 1.0);
     s += a * n * n;
     p = p * 2.1 + vec3(3.1, 1.7, 9.2);
@@ -85,28 +86,40 @@ export interface PlanetMaps {
   normal: THREE.CubeTexture;
 }
 
-/** 표면 색과 법선을 큐브맵에 한 번만 굽는다 */
-export function bakePlanet(renderer: THREE.WebGLRenderer, disposer: Disposer, style: PlanetStyle, size: number): PlanetMaps {
+/** 표면 색과 법선을 큐브맵에 한 번만 굽는다. 결과는 캐시에 남는다 */
+export function bakePlanet(renderer: THREE.WebGLRenderer, style: PlanetStyle, size: number): PlanetMaps {
+  return cachedBake(renderer, `planet-${style}-${size}`, (keep) => bakePlanetMaps(renderer, keep, style, size));
+}
+
+function bakePlanetMaps(renderer: THREE.WebGLRenderer, disposer: Disposer, style: PlanetStyle, size: number): PlanetMaps {
   const bake = (kind: number): THREE.CubeTexture => {
     const material = new THREE.ShaderMaterial({
       defines: { STYLE: STYLE_INDEX[style], KIND: kind },
+      uniforms: { uZero: { value: 0 } },
       side: THREE.BackSide,
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `
         varying vec3 vDir;
+        ${GLSL_KEEP_LOOPS}
         ${GLSL_NOISE}
         ${SURFACE}
         void main() {
           vec3 p = normalize(vDir);
-          float h = heightAt(p);
         #if KIND == 0
+          float h = heightAt(p);
           gl_FragColor = vec4(sqrt(clamp(albedoAt(p, h), 0.0, 1.0)), 1.0);
         #else
           vec3 t = normalize(cross(p, abs(p.y) < 0.9 ? vec3(0,1,0) : vec3(1,0,0)));
           vec3 b = cross(p, t);
           const float e = 0.0022;
-          float hx = heightAt(normalize(p + t * e));
-          float hy = heightAt(normalize(p + b * e));
+          // 높이 함수가 한 번만 컴파일되도록 세 지점을 반복문으로 구한다
+          float h = 0.0, hx = 0.0, hy = 0.0;
+          for (int i = 0; i < 3 + LOOP_EXTRA; i++) {
+            float v = heightAt(i == 0 ? p : normalize(p + (i == 1 ? t : b) * e));
+            if (i == 0) h = v;
+            else if (i == 1) hx = v;
+            else hy = v;
+          }
           vec3 n = normalize(p - (t * (hx - h) + b * (hy - h)) / e * 1.1);
           gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);
         #endif
@@ -142,7 +155,7 @@ export interface PlanetOptions {
 
 /** 우주에서 보는 행성: 구운 큐브맵 + 낮밤 경계 + 대기광 */
 export function createPlanet(renderer: THREE.WebGLRenderer, disposer: Disposer, o: PlanetOptions): THREE.Group {
-  const maps = bakePlanet(renderer, disposer, o.style, o.style === 'moon' ? 512 : 1024);
+  const maps = bakePlanet(renderer, o.style, o.style === 'moon' ? 512 : 1024);
   const group = new THREE.Group();
   const atmosphere = o.atmosphere ?? new THREE.Color(0, 0, 0);
   const geometry = disposer.add(new THREE.SphereGeometry(o.radius, 128, 80));

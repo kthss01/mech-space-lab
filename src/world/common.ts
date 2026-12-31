@@ -68,7 +68,7 @@ export function createStars(
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
   const mat = disposer.add(new THREE.ShaderMaterial({
-    uniforms: { uFade: { value: horizonFade ? 1 : 0 } },
+    uniforms: { uFade: { value: horizonFade ? 1 : 0 }, uAmount: { value: 1 } },
     vertexShader: /* glsl */ `
       attribute float size;
       attribute vec3 color;
@@ -81,10 +81,11 @@ export function createStars(
         gl_PointSize = size;
       }`,
     fragmentShader: /* glsl */ `
+      uniform float uAmount;
       varying vec3 vColor;
       void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0;
-        gl_FragColor = vec4(vColor * smoothstep(1.0, 0.2, r), 1.0);
+        gl_FragColor = vec4(vColor * smoothstep(1.0, 0.2, r) * uAmount, 1.0);
       }`,
     blending: THREE.AdditiveBlending, depthWrite: false,
   }));
