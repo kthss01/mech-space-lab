@@ -8,7 +8,7 @@ import type { SurfaceId } from '../core/types';
 
 type Light = { position: THREE.Vector3; color: number; size: number; phase: number };
 
-function merge(disposer: Disposer, scene: THREE.Scene, list: THREE.BufferGeometry[], material: THREE.Material): THREE.Mesh {
+export function merge(disposer: Disposer, scene: THREE.Scene, list: THREE.BufferGeometry[], material: THREE.Material): THREE.Mesh {
   // 병합하려면 인덱스 유무가 같아야 한다
   const flat = list.map((g) => (g.index ? g.toNonIndexed() : g));
   const mesh = new THREE.Mesh(disposer.add(mergeGeometries(flat)), material);
@@ -128,7 +128,7 @@ function mesaGeometry(m: Mesa): THREE.BufferGeometry {
 }
 
 /** 곡선을 따라 굵기가 불규칙한 바위 관을 만든다 */
-function rockTube(curve: THREE.Curve<THREE.Vector3>, radius: number, segments: number, seed: number): THREE.BufferGeometry {
+export function rockTube(curve: THREE.Curve<THREE.Vector3>, radius: number, segments: number, seed: number): THREE.BufferGeometry {
   const radial = 20;
   const geometry = new THREE.TubeGeometry(curve, segments, radius, radial, false);
   const p = geometry.attributes.position;
@@ -152,7 +152,8 @@ function rockTube(curve: THREE.Curve<THREE.Vector3>, radius: number, segments: n
   return flat;
 }
 
-export function createLandmarks(disposer: Disposer, scene: THREE.Scene, id: SurfaceId, height: HeightFn, rockMaterial: THREE.Material) {
+/** 메사처럼 무거운 지오메트리 사이에서 yield한다 */
+export function* createLandmarks(disposer: Disposer, scene: THREE.Scene, id: SurfaceId, height: HeightFn, rockMaterial: THREE.Material) {
   const spheres: Sphere[] = [];
   const mesas: Mesa[] = [];
   const lights: Light[] = [];
@@ -170,7 +171,7 @@ export function createLandmarks(disposer: Disposer, scene: THREE.Scene, id: Surf
   // 착륙장
   const pad = new THREE.Mesh(
     disposer.add(new THREE.CircleGeometry(30, 64).rotateX(-Math.PI / 2)),
-    std({ map: createPadTexture(disposer, id === 'rocky' ? '#3fb8e0' : '#e8922c'), metalness: 0.55, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    std({ map: createPadTexture(disposer, id === 'rocky' ? '#3fb8e0' : '#e8922c'), metalness: 0.15, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   );
   pad.position.y = 0.06;
   pad.receiveShadow = true;
@@ -280,7 +281,10 @@ export function createLandmarks(disposer: Disposer, scene: THREE.Scene, id: Surf
       const z = Math.sin(a) * d;
       mesas.push({ x, z, radius: 50 + random() * 110, height: 70 + random() * 130, base: height(x, z), seed: random() * 40 });
     }
-    for (const m of mesas) rocks.push(mesaGeometry(m));
+    for (const m of mesas) {
+      rocks.push(mesaGeometry(m));
+      yield;
+    }
 
     // 모래에 반쯤 묻힌 고대 고리
     const rx = 78;

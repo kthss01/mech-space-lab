@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cachedBake } from './bakeCache';
 import { Disposer } from './common';
 import { GLSL_NOISE } from './noise';
 
@@ -85,8 +86,12 @@ export interface PlanetMaps {
   normal: THREE.CubeTexture;
 }
 
-/** 표면 색과 법선을 큐브맵에 한 번만 굽는다 */
-export function bakePlanet(renderer: THREE.WebGLRenderer, disposer: Disposer, style: PlanetStyle, size: number): PlanetMaps {
+/** 표면 색과 법선을 큐브맵에 한 번만 굽는다. 결과는 캐시에 남는다 */
+export function bakePlanet(renderer: THREE.WebGLRenderer, style: PlanetStyle, size: number): PlanetMaps {
+  return cachedBake(renderer, `planet-${style}-${size}`, (keep) => bakePlanetMaps(renderer, keep, style, size));
+}
+
+function bakePlanetMaps(renderer: THREE.WebGLRenderer, disposer: Disposer, style: PlanetStyle, size: number): PlanetMaps {
   const bake = (kind: number): THREE.CubeTexture => {
     const material = new THREE.ShaderMaterial({
       defines: { STYLE: STYLE_INDEX[style], KIND: kind },
@@ -142,7 +147,7 @@ export interface PlanetOptions {
 
 /** 우주에서 보는 행성: 구운 큐브맵 + 낮밤 경계 + 대기광 */
 export function createPlanet(renderer: THREE.WebGLRenderer, disposer: Disposer, o: PlanetOptions): THREE.Group {
-  const maps = bakePlanet(renderer, disposer, o.style, o.style === 'moon' ? 512 : 1024);
+  const maps = bakePlanet(renderer, o.style, o.style === 'moon' ? 512 : 1024);
   const group = new THREE.Group();
   const atmosphere = o.atmosphere ?? new THREE.Color(0, 0, 0);
   const geometry = disposer.add(new THREE.SphereGeometry(o.radius, 128, 80));

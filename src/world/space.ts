@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Destination, World } from '../core/types';
 import { createAsteroidBelt, type Sphere } from './asteroids';
+import { cachedBake } from './bakeCache';
+import { drain } from './build';
 import { createSkyDome, createStars, createSunLight, Disposer } from './common';
 import { GLSL_NOISE, rng } from './noise';
 import { createPlanet, createRing, renderCube } from './planet';
@@ -40,6 +42,13 @@ function bakeNebula(renderer: THREE.WebGLRenderer, disposer: Disposer): THREE.Cu
 }
 
 export function createSpaceWorld(renderer: THREE.WebGLRenderer): World {
+  return drain(buildSpaceWorld(renderer));
+}
+
+/** 무거운 단계 사이에서 yield해 여러 프레임에 나눠 만든다 */
+export function* buildSpaceWorld(renderer: THREE.WebGLRenderer): Generator<void, World> {
+  const nebula = cachedBake(renderer, 'nebula', (keep) => bakeNebula(renderer, keep));
+  yield;
   const disposer = new Disposer();
   const scene = new THREE.Scene();
   const random = rng(11);
@@ -56,7 +65,7 @@ export function createSpaceWorld(renderer: THREE.WebGLRenderer): World {
       col += vec3(1.0, 0.93, 0.82) * smoothstep(0.99955, 0.99972, s) * 14.0;
       col += vec3(1.0, 0.72, 0.42) * (pow(s, 900.0) * 2.2 + pow(s, 80.0) * 0.28 + pow(s, 9.0) * 0.045);
       gl_FragColor = vec4(col, 1.0);
-    }`, { uNebula: { value: bakeNebula(renderer, disposer) }, uSun: { value: SPACE_SUN } }));
+    }`, { uNebula: { value: nebula }, uSun: { value: SPACE_SUN } }));
   scene.add(createStars(disposer, 7000, random, 1));
 
   const sun = createSunLight(0xfff0dd, 3.4, SPACE_SUN);
@@ -96,6 +105,7 @@ export function createSpaceWorld(renderer: THREE.WebGLRenderer): World {
     const planet = createPlanet(renderer, disposer, { style, radius: d.radius, atmosphere, sunDir: SPACE_SUN });
     planet.position.copy(d.position);
     scene.add(planet);
+    yield;
   }
   const ring = createRing(disposer, sahar.radius, SPACE_SUN);
   ring.position.copy(sahar.position);

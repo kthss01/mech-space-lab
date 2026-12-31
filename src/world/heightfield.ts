@@ -1,4 +1,5 @@
 import { fbm2, hash2, noise2, ridged2, smoothstep } from './noise';
+import { shapeSites, type Site } from './sites';
 import type { SurfaceId } from '../core/types';
 
 export type HeightFn = (x: number, z: number) => number;
@@ -62,10 +63,11 @@ function desertHeight(x: number, z: number): number {
 /** 착륙장 주변을 높이 0으로 평탄화한 결정적 높이 함수 */
 export function createHeightFn(id: SurfaceId): HeightFn {
   const raw = id === 'rocky' ? rockyHeight : desertHeight;
+  const levels = new Map<Site, number>();
   return (x, z) => {
     const d2 = x * x + z * z;
     if (d2 < 36 * 36) return 0;
-    const h = raw(x, z);
+    const h = shapeSites(id, x, z, raw(x, z), raw, levels);
     return d2 > 120 * 120 ? h : h * smoothstep(36, 120, Math.sqrt(d2));
   };
 }

@@ -60,7 +60,8 @@ export interface Destination {
   id: string;
   name: string;
   description: string;
-  kind: 'planet' | 'moon' | 'station';
+  /** site는 지표의 명소 */
+  kind: 'planet' | 'moon' | 'station' | 'site';
   position: THREE.Vector3;
   radius: number;
   /** 착륙 가능한 천체면 이동할 지상 월드 */

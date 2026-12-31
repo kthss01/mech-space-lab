@@ -131,6 +131,7 @@ async function start(): Promise<void> {
     const state = started ? input.poll() : input.idle();
     if (state.pressed.help) ui.toggleHelp();
 
+    trip.update(dt, state);
     const travelling = trip.busy;
     const world = trip.world;
     let filming = crew.busy;
@@ -152,6 +153,7 @@ async function start(): Promise<void> {
     }
     filming = crew.busy || !!deck;
     const actor = crew.actor;
+    trip.after(dt);
     world.update(dt, actor.position, rig.camera);
     // 메카를 직접 조종할 때만 무기를 쓴다. 비행선과 조종사는 무기가 없다
     const riding = crew.vehicle;
@@ -168,7 +170,7 @@ async function start(): Promise<void> {
     const near = nearest ? surfaceDistance(nearest) : Infinity;
     const landable = !!nearest?.surface && near < (nearest.landingRange ?? 0);
 
-    let prompt: string | null = null;
+    let prompt: string | null = trip.prompt;
     if (!travelling && !filming) {
       if (world.kind === 'space' && nearest && landable) {
         prompt = `F — ${nearest.name} 착륙`;
@@ -199,7 +201,7 @@ async function start(): Promise<void> {
     ui.update({
       worldName: world.name,
       mech: actor.state,
-      markers: buildMarkers(world),
+      markers: travelling ? [] : buildMarkers(world),
       target: nearest ? { name: nearest.name, description: nearest.description, distance: near, landable } : null,
       prompt,
       fps,
@@ -210,7 +212,7 @@ async function start(): Promise<void> {
   }
 
   // 플레이 테스트에서 상태를 읽고 위치를 옮기기 위한 창구
-  Object.assign(window, { __game: { mech, pilot, crew, rig, renderer, weapons, get actor() { return crew.actor; }, get world() { return trip.world; }, travel } });
+  Object.assign(window, { __game: { mech, pilot, crew, rig, renderer, weapons, get actor() { return crew.actor; }, get world() { return trip.world; }, travel, trip } });
 
   ui.setLoading(1, '준비 완료');
   renderer.setAnimationLoop(frame);
