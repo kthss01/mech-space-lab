@@ -27,6 +27,11 @@ def bake(mods, out, size, samples):
     s = bpy.context.scene; os.makedirs(out, exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT'); cp = []
     for o in mods.values(): c = o.copy(); c.data = o.data.copy(); s.collection.objects.link(c); cp.append(c); o.hide_render = True; c.select_set(True)
+    # 글자가 판에 남기는 AO는 대칭 복사하면 거울상이 되므로 굽는 동안 글자를 멀리 치워 둔다
+    for c in cp:
+        ids = {g.index for g in c.vertex_groups if g.name.startswith('TXT_')}
+        for v in c.data.vertices:
+            if any(g.group in ids for g in v.groups): v.co.z += 400
     bpy.context.view_layer.objects.active = cp[0]; bpy.ops.object.join(); ob = bpy.context.object; ob.name = '_bake'
     s.render.bake.margin = max(4, size // 512); s.render.bake.margin_type = 'EXTEND'; s.cycles.use_denoising = False
 
@@ -57,7 +62,7 @@ def bake(mods, out, size, samples):
 
 def finish(mods, out):
     """구운 텍스처를 쓰는 단일 재질을 입히고 제작용 속성을 지운다"""
-    m = bpy.data.materials.new('Ship'); m.use_nodes = True; nt = m.node_tree; b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'); L = nt.links.new
+    m = bpy.data.materials.new('Ship'); m.use_nodes = True; m.use_backface_culling = True; nt = m.node_tree; b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'); L = nt.links.new
     def tex(n, srgb=False): t = nt.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(os.path.join(out, f'ship_{n}.png'), check_existing=True); t.image.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'; return t.outputs[0]
     L(tex('basecolor', True), b.inputs['Base Color']); L(tex('emissive', True), b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = EMIT
     sp = nt.nodes.new('ShaderNodeSeparateColor'); L(tex('orm'), sp.inputs[0]); L(sp.outputs[1], b.inputs['Roughness']); L(sp.outputs[2], b.inputs['Metallic'])

@@ -159,11 +159,11 @@ def bell(module, at, d, r, L, seg=26):
     def post(b):
         # 한 칸 건너 하나씩 꽃잎판을 띄운다. add()가 레이어를 만들며 면 참조가 무효가 되므로 위치로 다시 찾는다
         b.normal_update(); u = d_.orthogonal().normalized(); w = d_.cross(u)
-        for k, (h0, h1) in enumerate(((.3, .52), (.52, 1.))):
+        for h0, h1 in ((.3, .52), (.52, 1.)):   # 두 마디가 세로로 이어진 한 장으로 보인다
             fs = []
             for f in b.faces:
                 c = f.calc_center_median() - at_; h = c.dot(d_) / L; rad = c - d_ * c.dot(d_)
-                if h0 < h < h1 and f.normal.dot(rad) > 0 and rad.length > r * .9 and int((math.atan2(rad.dot(w), rad.dot(u)) / math.tau + 1) * seg + .001) % 2 == k: fs.append(f)
+                if h0 < h < h1 and f.normal.dot(rad) > 0 and rad.length > r * .9 and int((math.atan2(rad.dot(w), rad.dot(u)) / math.tau + 1) * seg + .001) % 2 == 0: fs.append(f)
             bmesh.ops.inset_individual(b, faces=fs, thickness=r * .012, depth=r * .045)
             for f in fs: f.material_index = hs.M['heat']
     return add(bm, module, module, 'frame', 0, post=post, keep=True)

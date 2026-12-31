@@ -63,12 +63,12 @@ def create(ao_image=None):
             n1, n2, fine = noise(3.2, 7, .7), noise(.55, 4), noise(26, 3, .6)
             flow = noise(1, 5, .62, (3.4, .32, 3.4)); drip = noise(1, 5, .6, (5, 5, .45))
             open_ = rng(cav, .0, .5, 1, 0)
-            chip = rng(op('ADD', op('MULTIPLY', edge, .4), op('MULTIPLY', n1, .9)), .87, .93)     # 모서리 도막 벗겨짐
+            chip = rng(op('ADD', op('MULTIPLY', edge, .4), op('MULTIPLY', n1, .9)), .84, .91)     # 모서리 도막 벗겨짐
             chip = op('MULTIPLY', op('MULTIPLY', chip, open_), wear)
             chip = op('MAXIMUM', chip, op('MULTIPLY', rng(noise(8, 6, .75), .735, .77), .5 * wear))   # 평면의 드문 긁힘
             tone = op('MULTIPLY', rng(n2, .3, .7, .88, 1.08), rng(tone_p, 0, 1, .84, 1.1))
             c = N('ShaderNodeVectorMath'); c.operation = 'SCALE'; put(c.inputs[0], base if not isinstance(base, tuple) else col); L(tone, c.inputs['Scale'])
-            grime = op('ADD', op('MULTIPLY', cav, .6), op('ADD', op('MULTIPLY', rng(flow, .53, .78), .34), op('MULTIPLY', rng(drip, .56, .8), .2)), True)
+            grime = op('ADD', op('MULTIPLY', cav, .6), op('ADD', op('MULTIPLY', rng(flow, .5, .74), .42), op('MULTIPLY', rng(drip, .56, .8), .2)), True)
             soot = op('MULTIPLY', rng(Y, 7.6, 11.5), rng(op('ADD', n2, op('MULTIPLY', n1, .4)), .45, .85, .25, .85))   # 엔진 쪽 그을음
             soot = op('MULTIPLY', soot, .45 if name in ('heat', 'steel') else 1.)
             soot = op('MAXIMUM', soot, op('MULTIPLY', rng(Y, -13.2, -15.6), .3))
@@ -89,6 +89,6 @@ def glass():
     """조종석 유리. 베이크하지 않고 그대로 내보낸다"""
     m = bpy.data.materials.get('Glass') or bpy.data.materials.new('Glass'); m.use_nodes = True
     b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-    b.inputs['Base Color'].default_value = (.03, .07, .085, 1); b.inputs['Metallic'].default_value = .2; b.inputs['Roughness'].default_value = .06; b.inputs['Alpha'].default_value = .34
+    b.inputs['Base Color'].default_value = (.3, .46, .5, 1); b.inputs['Metallic'].default_value = 1.; b.inputs['Roughness'].default_value = .05; b.inputs['Alpha'].default_value = .42   # 반사까지 불투명도만큼 줄어들므로 코팅 유리처럼 금속으로 둔다
     m.surface_render_method = 'BLENDED'; m.use_backface_culling = True
     return m
