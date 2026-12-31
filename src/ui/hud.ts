@@ -13,6 +13,27 @@ function readout(label: string) {
   return { el, name, value, unit };
 }
 
+/** "F — 착륙" 형태면 앞부분을 키 모양으로 분리해 보여 주는 안내 */
+function createPrompt() {
+  const key = h('kbd');
+  const label = h('span');
+  const el = h('div', 'ui-prompt', key, label);
+  el.hidden = true;
+  let last: string | null = null;
+  return {
+    el,
+    set(text: string | null): void {
+      if (text === last) return;
+      last = text;
+      el.hidden = !text;
+      const match = text?.match(/^(\S+)\s+[—-]\s+(.+)$/);
+      key.hidden = !match;
+      key.textContent = match?.[1] ?? '';
+      label.textContent = match?.[2] ?? text ?? '';
+    },
+  };
+}
+
 export function createHud() {
   const worldName = h('div', 'ui-world');
   const mode = h('div', 'ui-mode');
@@ -43,24 +64,35 @@ export function createHud() {
     h('div', 'ui-bar', fuelFill),
   );
   const fps = h('span', 'ui-fps');
-  const system = h('section', 'ui-panel ui-system', fuel, h('div', 'ui-system-foot', h('span', '', h('kbd', '', 'H'), ' 도움말'), fps));
+  // 걸어 다닐 때는 부스터 대신 가까운 기체를 보여 준다
+  const vehicleName = h('span', 'ui-near-name');
+  const vehicleDistance = h('span');
+  const nearVehicle = h('div', 'ui-near', h('span', 'ui-label', '가까운 기체'), h('div', 'ui-fuel-head', vehicleName, vehicleDistance));
+  nearVehicle.hidden = true;
+  const system = h('section', 'ui-panel ui-system', fuel, nearVehicle, h('div', 'ui-system-foot', h('span', '', h('kbd', '', 'H'), ' 도움말'), fps));
 
-  const promptKey = h('kbd');
-  const promptText = h('span');
-  const prompt = h('div', 'ui-prompt', promptKey, promptText);
-  prompt.hidden = true;
+  const prompt = createPrompt();
+  const board = createPrompt();
+  const prompts = h('div', 'ui-prompts', board.el, prompt.el);
 
   const markers = createMarkerLayer([location, target, flight, system]);
-  const el = h('div', 'ui-hud', markers.layer, location, target, flight, system, prompt);
+  const el = h('div', 'ui-hud', markers.layer, location, target, flight, system, prompts);
 
   let fuelPercent = -1;
-  let lastPrompt: string | null = null;
   let fpsAt = -Infinity;
 
   function update(data: HudData): void {
     const { mech } = data;
     setText(worldName, data.worldName);
-    setText(mode, `비행 모드: ${MODE_LABELS[mech.mode]}`);
+    const actor = data.actor;
+    const onFoot = actor?.kind === 'pilot';
+    setText(mode, onFoot ? '조종사 · 도보' : `${actor ? `${actor.name} · ` : ''}${MODE_LABELS[mech.mode]}`);
+    fuel.hidden = onFoot;
+    nearVehicle.hidden = !onFoot;
+    if (onFoot) {
+      setText(vehicleName, data.nearVehicle?.name ?? '없음');
+      setText(vehicleDistance, data.nearVehicle ? `${Math.round(data.nearVehicle.distance)} m` : '');
+    }
     setText(speed.value, String(Math.round(mech.speed)));
 
     // 우주(고도 없음)에서는 가장 가까운 천체와의 거리를 보여 준다
@@ -90,15 +122,8 @@ export function createHud() {
       targetLand.hidden = !data.target.landable;
     }
 
-    if (data.prompt !== lastPrompt) {
-      lastPrompt = data.prompt;
-      prompt.hidden = !data.prompt;
-      // "F — 착륙" 형태면 앞부분을 키 모양으로 분리한다
-      const match = data.prompt?.match(/^(\S+)\s+[—-]\s+(.+)$/);
-      promptKey.hidden = !match;
-      promptKey.textContent = match?.[1] ?? '';
-      promptText.textContent = match?.[2] ?? data.prompt ?? '';
-    }
+    prompt.set(data.prompt);
+    board.set(data.board ?? null);
 
     const now = performance.now();
     if (now - fpsAt > 500) {

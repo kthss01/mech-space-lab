@@ -1,7 +1,7 @@
 import { controlList } from './controls';
 import { h, setText } from './dom';
 import { isTouchDevice } from './touch';
-import type { WorldId } from '../core/types';
+import type { StartChoice } from '../core/types';
 
 const TITLE = 'Mech Space Lab';
 
@@ -32,33 +32,41 @@ export function createLoadingScreen() {
   };
 }
 
-const PLACES: [WorldId, string][] = [
-  ['space', '우주 비행'],
-  ['rocky', '카르곤 지상'],
-  ['desert', '사하르 지상'],
+const ON_FOOT: [StartChoice, string][] = [
+  [{ place: 'rocky', onFoot: true }, '카르곤'],
+  [{ place: 'desert', onFoot: true }, '사하르'],
+];
+const IN_MECH: [StartChoice, string][] = [
+  [{ place: 'space', onFoot: false }, '우주 비행'],
+  [{ place: 'rocky', onFoot: false }, '카르곤 지상'],
+  [{ place: 'desert', onFoot: false }, '사하르 지상'],
 ];
 
-export function createStartScreen(onStart: (place: WorldId) => void): HTMLElement {
-  const buttons = PLACES.map(([place, label], i) => {
-    const button = h('button', i === 0 ? 'ui-button' : 'ui-button ui-button-alt', label);
+export function createStartScreen(onStart: (choice: StartChoice) => void): HTMLElement {
+  const buttons = (choices: [StartChoice, string][]) => choices.map(([choice, label]) => {
+    const button = h('button', choice.onFoot ? 'ui-button' : 'ui-button ui-button-alt', label);
     button.type = 'button';
     button.addEventListener('click', () => {
       button.blur();
-      onStart(place);
+      onStart(choice);
     });
     return button;
   });
+  const onFoot = buttons(ON_FOOT);
   const panel = h('div', 'ui-start-panel',
     h('h1', '', TITLE),
-    h('p', 'ui-intro', '아스트라 VX-01을 직접 조종합니다. 출발할 곳을 고르세요. 어디서든 다른 행성으로 날아갈 수 있습니다.'),
-    h('div', 'ui-actions ui-places', ...buttons),
+    h('p', 'ui-intro', '조종사가 되어 메카에 올라타고 우주로 나갑니다. 어디서든 다른 행성으로 날아가 내릴 수 있습니다.'),
+    h('h2', '', '조종사로 시작'),
+    h('div', 'ui-actions ui-places', ...onFoot),
+    h('h2', '', '메카로 바로 시작'),
+    h('div', 'ui-actions ui-places', ...buttons(IN_MECH)),
     galleryLink(),
   );
   if (isTouchDevice()) {
     panel.append(h('p', 'ui-notice', '왼쪽 스틱으로 이동하고, 빈 곳을 끌어 시점을 돌립니다. 두 손가락으로 확대·축소합니다.'));
   } else {
     panel.append(h('h2', '', '조작법'), controlList());
-    requestAnimationFrame(() => buttons[0].focus());
+    requestAnimationFrame(() => onFoot[0].focus());
   }
   return h('div', 'ui-screen ui-start', panel);
 }
