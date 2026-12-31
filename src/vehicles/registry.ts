@@ -38,4 +38,16 @@ export const VEHICLES: readonly VehicleSpec[] = [
     air: { cruise: 30, boost: 90 },
     space: { cruise: 85, boost: 300 },
   },
+  {
+    id: 'volans',
+    name: '볼란스 AX-04',
+    description: '날개 추진기 네 장으로 우주에서 가장 빠른 고기동형 메카',
+    kind: 'mech',
+    file: 'volans.glb',
+    height: 8.5,
+    radius: 2.3,
+    ground: { walk: 8, run: 22, walkClip: 6.6, runClip: 17.7, jumpHeight: 12 },
+    air: { cruise: 65, boost: 190 },
+    space: { cruise: 160, boost: 600 },
+  },
 ];

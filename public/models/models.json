@@ -19,5 +19,12 @@
     "description": "두꺼운 장갑과 등의 쌍포, 어깨 미사일실을 갖춘 중장갑 포격형입니다. 머리 위의 석판과 기둥 같은 다리로 포격 반동을 버팁니다.",
     "file": "dolmen.glb",
     "renders": ["renders/dolmen-quarter.webp", "renders/dolmen-back.webp", "renders/dolmen-bust.webp", "renders/dolmen-run.webp", "renders/dolmen-cockpit.webp"]
+  },
+  {
+    "id": "volans",
+    "name": "볼란스 AX-04",
+    "description": "X자로 펼치는 날개 추진기 네 장을 단 고기동 우주형입니다. 지상에서는 날개를 접고, 날아오르면 활짝 펼칩니다.",
+    "file": "volans.glb",
+    "renders": ["renders/volans-quarter.webp", "renders/volans-back.webp", "renders/volans-bust.webp", "renders/volans-run.webp", "renders/volans-cockpit.webp"]
   }
 ]
