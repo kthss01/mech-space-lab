@@ -14,4 +14,16 @@ export const VEHICLES: readonly VehicleSpec[] = [
     air: { cruise: 45, boost: 140 },
     space: { cruise: 120, boost: 450 },
   },
+  {
+    id: 'capella',
+    name: '카펠라 SR-02',
+    description: '가장 빠르게 달리는 경량 정찰형 메카',
+    kind: 'mech',
+    file: 'capella.glb',
+    height: 7,
+    radius: 1.8,
+    ground: { walk: 9, run: 28, walkClip: 6.6, runClip: 20.4, jumpHeight: 13 },
+    air: { cruise: 55, boost: 165 },
+    space: { cruise: 125, boost: 440 },
+  },
 ];

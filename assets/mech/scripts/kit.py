@@ -76,3 +76,34 @@ def lens(m, bone, at, d, r, core='glow'):
 def ball(m, bone, at, r, axis=(1, 0, 0), mat='steel'):
     p = [(0, -1), (.38, -.92), (.7, -.7), (.92, -.38), (1, 0), (.92, .38), (.7, .7), (.38, .92), (0, 1)]
     bm, _ = lathe([(a * r, b * r) for a, b in p], 28, at, axis); return add(bm, m, bone, mat, 0)
+
+
+# ---------- 기울어진 팔다리를 위한 도구 ----------
+
+def frame(a, b):
+    """a가 원점이고 b가 (0, 0, -길이)에 오는 좌표계. 팔다리를 곧게 세운 채 만들고 place로 제자리에 놓는다"""
+    a, b = V(*a), V(*b); z = (a - b).normalized(); x = (V(1, 0, 0) - z * z.x).normalized(); y = z.cross(x)
+    m = Matrix((x, y, z)).transposed().to_4x4(); m.translation = a; return m
+
+
+def place(start, m):
+    """PARTS[start:]를 m으로 옮긴다. 글자 표식의 기준도 함께 옮긴다"""
+    for o, _, _ in PARTS[start:]:
+        o.data.transform(m)
+        for g in o.vertex_groups:
+            if g.name.startswith('TXT_'):
+                i = int(g.name[4:]); u, c = TEXTS[i]; TEXTS[i] = (m.to_3x3() @ u, m @ c)
+
+
+def ysec(y, w, z0, z1, ct=.08, cb=.08, x=0., ctx=None, cbx=None):
+    """Y 위치의 8각 단면. ct/cb: 위/아래 모따기"""
+    a = ct if ctx is None else ctx; b = cb if cbx is None else cbx
+    return [V(x + p, y, z) for p, z in ((-w + a, z1), (w - a, z1), (w, z1 - ct), (w, z0 + cb), (w - b, z0), (-w + b, z0), (-w, z0 + cb), (-w, z1 - ct))]
+
+
+def xsec(x, y0, y1, z0, z1, c=.05):
+    """X 위치의 8각 단면"""
+    return [V(x, p, z) for p, z in ((y0 + c, z1), (y1 - c, z1), (y1, z1 - c), (y1, z0 + c), (y1 - c, z0), (y0 + c, z0), (y0, z0 + c), (y0, z1 - c))]
+
+
+def side(lo=.8, amin=.03): return lambda f: abs(f.normal.x) > lo and f.calc_area() > amin

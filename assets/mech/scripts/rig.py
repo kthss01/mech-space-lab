@@ -116,8 +116,8 @@ def key(ob, p, frame, rest):
 
 
 PO = dict(skirt=1., spread=.26, stagger=.32, low=-.17, crouch=1., lean=0., arm_out=0., arm_fwd=0., fore=0., curl=30, frames={},
-          walk=dict(S=3.1, duty=.58, lift=.5, bounce=.09, lean=6, arm=22, elbow=26, twist=7, low=-.3, toe=34, side=.15, dip=.08, impact=1.),
-          run=dict(S=3.4, duty=.36, lift=.95, bounce=.14, lean=17, arm=46, elbow=72, twist=11, low=-.44, toe=46, side=.06, dip=.18, impact=1.4))
+          walk=dict(S=3.1, duty=.58, lift=.5, bounce=.09, lean=6, arm=22, elbow=26, twist=7, low=-.3, toe=34, side=.15, dip=.08, impact=1., heel=-14),
+          run=dict(S=3.4, duty=.36, lift=.95, bounce=.14, lean=17, arm=46, elbow=72, twist=11, low=-.44, toe=46, side=.06, dip=.18, impact=1.4, heel=-14))
 for _k2, _v2 in getattr(parts, 'POSE', {}).items(): PO[_k2] = {**PO[_k2], **_v2} if isinstance(_v2, dict) else _v2
 
 
@@ -143,7 +143,7 @@ def idle(t):
     return p
 
 
-def gait(t, S, duty, lift, bounce, lean, arm, elbow, twist, low, toe, side, dip, impact):
+def gait(t, S, duty, lift, bounce, lean, arm, elbow, twist, low, toe, side, dip, impact, heel):
     """dip: 골반이 가장 낮아지는 시점. 걷기는 발이 닿은 직후, 달리기는 디딤 중간이다.
     impact: 발이 닿을 때 몸통·어깨·장갑이 늦게 따라 내려앉는 정도로, 기체의 무게를 드러낸다"""
     p = Pose(); w = 2 * pi * t; u2 = (2 * t) % 1; hit = u2 * math.exp(1 - u2 * 9) * 9 * impact; sg = cos(w - pi * duty)
@@ -151,11 +151,11 @@ def gait(t, S, duty, lift, bounce, lean, arm, elbow, twist, low, toe, side, dip,
     p.set('hips', lean * .45 + .8 * hit, 3 * sg, -twist * cos(w)).set('spine', lean * .3 + hit, -1.6 * sg, twist * .9 * cos(w - .15)).set('chest', lean * .25 + 1.3 * hit, -1.2 * sg, twist * 1.15 * cos(w - .3)).set('head', -lean * .85 - 2.2 * hit, 0, -twist * .95 * cos(w - .25))
     for k, ph in (('L', t % 1), ('R', (t + .5) % 1)):
         if ph < duty:
-            u = ph / duty; y = mix(-S / 2, S / 2, u); g = curve(u, [(0, -14), (.18, 0), (.62, 0), (1, toe)]); r = rad(max(g, 0))
+            u = ph / duty; y = mix(-S / 2, S / 2, u); g = curve(u, [(0, heel), (.18, 0), (.62, 0), (1, toe)]); r = rad(max(g, 0))
             y += TY * cos(r) - TZ * sin(r) - TY; z = TY * sin(r) + TZ * cos(r) - TZ; z += .1 * (1 - smooth(u / .18))
         else:
             u = (ph - duty) / (1 - duty); y = mix(S / 2, -S / 2, smooth(u) * .85 + u * .15); r = rad(toe); y0 = TY * cos(r) - TZ * sin(r) - TY; z0 = TY * sin(r) + TZ * cos(r) - TZ
-            y += y0 * (1 - smooth(u * 1.6)); z = mix(z0, .1, smooth(u)) + lift * sin(pi * u ** .85); g = curve(u, [(0, toe), (.3, toe * 1.15), (.75, -6), (1, -14)])
+            y += y0 * (1 - smooth(u * 1.6)); z = mix(z0, .1, smooth(u)) + lift * sin(pi * u ** .85); g = curve(u, [(0, toe), (.3, toe * 1.15), (.75, heel * .4), (1, heel)])
         p.foot(k, PO.get('track', -.08), y, z, g, 4); p.set(f'toe_{k}', -max(0, min(g, 40)) if ph < duty else -max(0, toe * (1 - 3 * u)))
     for k, s in (('L', 1), ('R', -1)):
         a = cos(w - .3) * s; p.set(f'upper_{k}', arm * a + lean * .3 + PO['arm_fwd'], (-10 - PO['arm_out'] - .8 * hit) * s, 0); p.set(f'fore_{k}', -elbow - elbow * .35 * -cos(w - .75) * s); p.set(f'clav_{k}', 0, 1.2 * hit * s, -5 * a); p.set(f'pauldron_{k}', arm * .15 * a, (-6 + 2.4 * hit) * s)

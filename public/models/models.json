@@ -5,5 +5,12 @@
     "description": "지상 보행과 대기권·우주 비행을 모두 수행하는 높이 8m의 탐사용 메카입니다.",
     "file": "mech.glb",
     "renders": ["renders/quarter.webp", "renders/back.webp", "renders/bust.webp", "renders/run.webp", "renders/cockpit.webp"]
+  },
+  {
+    "id": "capella",
+    "name": "카펠라 SR-02",
+    "description": "발목이 높은 다리로 빠르게 달리는 높이 7m의 경량 정찰형입니다. 등의 레이돔과 넓은 센서 머리로 주변을 살피고, 돌출된 캐노피로 탑승합니다.",
+    "file": "capella.glb",
+    "renders": ["renders/capella-quarter.webp", "renders/capella-back.webp", "renders/capella-bust.webp", "renders/capella-run.webp", "renders/capella-cockpit.webp"]
   }
 ]
