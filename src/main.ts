@@ -5,11 +5,14 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createAudio } from './audio';
 import { Input } from './core/input';
-import type { Destination, HudMarker, World } from './core/types';
+import type { Destination, HudMarker, InputState, LaunchDeck, Vehicle, World } from './core/types';
 import { createTravel, groundSpawn, orbitSpawn } from './game/travel';
-import { createCameraRig, createMech } from './mech';
+import { createCameraRig } from './mech';
+import { createCrew, createPilot, footSpawn } from './pilot';
 import { createUi } from './ui';
 import { createTouchControls, isTouchDevice } from './ui/touch';
+import { createVehicle } from './vehicles';
+import { VEHICLES } from './vehicles/registry';
 import { createWeapons } from './weapons';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -30,17 +33,45 @@ async function start(): Promise<void> {
   const input = new Input(canvas);
   const touch = touchDevice ? createTouchControls(uiRoot, input) : null;
   ui.setLoading(0.1, '메카 불러오는 중');
-  const mech = await createMech((p) => ui.setLoading(0.1 + p * 0.6, '메카 불러오는 중'));
+  const [mech, pilot] = await Promise.all([
+    createVehicle(VEHICLES[0], (p) => ui.setLoading(0.1 + p * 0.6, '메카 불러오는 중')),
+    createPilot(),
+  ]);
+  // 조종 대상(crew.actor)은 조종사와 기체 사이에서 바뀐다
+  const crew = createCrew(pilot, mech);
   const rig = createCameraRig();
   const weapons = createWeapons({ mech, camera: rig.camera, uiRoot, input });
 
   const renderPass = new RenderPass(new THREE.Scene(), rig.camera);
-  const trip = createTravel({ renderer, rig, ui, actor: () => mech, onWorld: (w) => { renderPass.scene = w.scene; } });
+  const trip = createTravel({ renderer, rig, ui, actor: () => crew.actor, onWorld: (w) => { renderPass.scene = w.scene; crew.enter(w); burstOut(); } });
   const { travel } = trip;
+
+  /** 진행 중인 사출 연출. 우주로 바뀔 때까지 기체와 카메라는 사출기가 움직인다 */
+  let deck: LaunchDeck | null = null;
+  /** 우주로 튀어나온 직후. 화면 전환이 끝나기 전에도 기체를 앞으로 날린다 */
+  let bursting = false;
+  /** 사출기가 기지를 벗어나게 하면 흰 섬광 속에서 우주로 넘어간다 */
+  async function leaveBase(): Promise<void> {
+    ui.setFadeStyle('flash');
+    await travel('space', orbitSpawn(trip.world.id), '');
+    ui.setFadeStyle('normal');
+    bursting = false;
+  }
+  function burstOut(): void {
+    if (!deck || !crew.vehicle) return;
+    // 진입 직후 카메라는 기체의 기수 방향을 본다
+    rig.camera.getWorldDirection(crew.vehicle.velocity).multiplyScalar(deck.exitSpeed);
+    deck = null;
+    bursting = true;
+  }
+  const burstInput = (s: InputState): InputState => ({ ...s, move: { x: 0, y: 1 }, boost: true, brake: false });
 
   ui.setLoading(0.8, '우주 생성 중');
   const first = params.get('world');
-  if (first === 'rocky' || first === 'desert') trip.open(first, params.has('ground') ? groundSpawn : null);
+  // 걸어서 시작할 때는 월드에 들어가기 직전에 조종 대상을 조종사로 바꾼다
+  const onFootSpawn = (w: World) => { crew.goOnFoot(); return footSpawn(w); };
+  if ((first === 'rocky' || first === 'desert') && params.has('foot')) trip.open(first, onFootSpawn);
+  else if (first === 'rocky' || first === 'desert') trip.open(first, params.has('ground') ? groundSpawn : null);
   else trip.open('space');
 
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
@@ -59,12 +90,15 @@ async function start(): Promise<void> {
   addEventListener('resize', resize);
   resize();
 
-  const surfaceDistance = (d: Destination) => Math.max(0, d.position.distanceTo(mech.position) - d.radius);
+  const surfaceDistance = (d: Destination) => Math.max(0, d.position.distanceTo(crew.actor.position) - d.radius);
 
   const projected = new THREE.Vector3();
   function buildMarkers(world: World): HudMarker[] {
     const margin = 48;
-    return world.destinations.map((d) => {
+    const places = world.kind === 'space'
+      ? world.destinations.map((d) => ({ id: d.id, name: d.name, kind: d.kind, color: d.color, position: d.position, distance: surfaceDistance(d) }))
+      : crew.markers().map((m) => ({ ...m, distance: Math.max(0, m.position.distanceTo(crew.actor.position) - m.radius) }));
+    return places.map((d) => {
       projected.copy(d.position).project(rig.camera);
       const behind = projected.z > 1;
       let nx = behind ? -projected.x : projected.x;
@@ -76,7 +110,7 @@ async function start(): Promise<void> {
         ny *= k;
       }
       return {
-        id: d.id, name: d.name, kind: d.kind, color: d.color, distance: surfaceDistance(d), onScreen,
+        id: d.id, name: d.name, kind: d.kind, color: d.color, distance: d.distance, onScreen,
         x: THREE.MathUtils.clamp((nx * 0.5 + 0.5) * innerWidth, margin, innerWidth - margin),
         y: THREE.MathUtils.clamp((-ny * 0.5 + 0.5) * innerHeight, margin, innerHeight - margin),
       };
@@ -84,6 +118,8 @@ async function start(): Promise<void> {
   }
 
   let fps = 60;
+  /** 발걸음 소리를 맞춰 둔 기체 */
+  let heard: Vehicle | null = null;
   const timer = new THREE.Timer();
   timer.connect(document);
 
@@ -97,11 +133,33 @@ async function start(): Promise<void> {
 
     const travelling = trip.busy;
     const world = trip.world;
-    if (!travelling) mech.update(dt, state, rig.camera);
-    rig.update(dt, state, mech, world);
-    world.update(dt, mech.position, rig.camera);
-    weapons.update(dt, state, world, started && !travelling);
-    audio.update(dt, travelling ? null : mech.state, rig.camera, world.id);
+    let filming = crew.busy;
+    if (deck) {
+      if (state.pressed.board) {
+        // 사출기의 건너뛰기는 Space 키 이벤트를 듣는다. 터치 버튼(G)도 같은 길로 보낸다
+        for (const type of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(type, { code: 'Space' }));
+      }
+      if (!travelling && deck.update(dt)) void leaveBase();
+    } else {
+      if (!travelling) crew.update(dt, state, rig.camera);
+      else if (bursting) crew.update(dt, burstInput(state), rig.camera);
+      if (crew.busy) crew.shoot(dt, rig.camera);
+      else {
+        // 연출이 끝나면 조종 대상의 뒤로 끊어서 돌아온다
+        if (filming) rig.snap(crew.actor, crew.heading);
+        rig.update(dt, state, crew.actor, world);
+      }
+    }
+    filming = crew.busy || !!deck;
+    const actor = crew.actor;
+    world.update(dt, actor.position, rig.camera);
+    // 메카를 직접 조종할 때만 무기를 쓴다. 비행선과 조종사는 무기가 없다
+    const riding = crew.vehicle;
+    const control = !travelling && !filming;
+    if (riding?.spec.kind === 'mech') weapons.setVehicle(riding);
+    weapons.update(dt, state, world, started && control && riding?.spec.kind === 'mech');
+    if (riding && riding !== heard) audio.setVehicle((heard = riding).spec);
+    audio.update(dt, control && riding ? riding.state : null, rig.camera, world.id);
 
     let nearest: Destination | null = null;
     for (const d of world.destinations) {
@@ -111,42 +169,55 @@ async function start(): Promise<void> {
     const landable = !!nearest?.surface && near < (nearest.landingRange ?? 0);
 
     let prompt: string | null = null;
-    if (!travelling) {
+    if (!travelling && !filming) {
       if (world.kind === 'space' && nearest && landable) {
         prompt = `F — ${nearest.name} 착륙`;
         if (state.pressed.interact) void travel(nearest.surface!, null, `${nearest.name} 진입`);
+      } else if (crew.vehicle && world.launch?.ready(crew.vehicle)) {
+        prompt = 'F — 사출';
+        if (state.pressed.interact) {
+          deck = world.launch;
+          deck.start(crew.vehicle, rig.camera);
+          filming = true;
+          prompt = null;
+        }
       } else if (world.kind === 'surface') {
-        prompt = mech.state.mode === 'air' ? 'F — 궤도로 이탈' : null;
-        const leaving = (mech.state.altitude ?? 0) > world.exitAltitude;
+        prompt = actor.state.mode === 'air' ? 'F — 궤도로 이탈' : null;
+        const leaving = (actor.state.altitude ?? 0) > world.exitAltitude;
         if (leaving || (prompt && state.pressed.interact)) void travel('space', orbitSpawn(world.id), '대기권 이탈');
       }
     }
 
-    touch?.update(mech.state, prompt);
-    if (!touch && !prompt && !travelling && document.pointerLockElement !== canvas) {
+    const crewHud = crew.hud();
+    if (travelling) crewHud.board = null;
+    else if (deck) crewHud.board = 'G — 건너뛰기';
+    touch?.update(actor.state, prompt, crewHud, filming);
+    if (!touch && !prompt && !crewHud.board && !travelling && !filming && document.pointerLockElement !== canvas) {
       prompt = '화면을 클릭하면 마우스로 시점을 돌립니다';
     }
 
     ui.update({
       worldName: world.name,
-      mech: mech.state,
-      markers: world.kind === 'space' ? buildMarkers(world) : [],
+      mech: actor.state,
+      markers: buildMarkers(world),
       target: nearest ? { name: nearest.name, description: nearest.description, distance: near, landable } : null,
       prompt,
       fps,
+      ...crewHud,
+      cinematic: filming,
     });
     composer.render(dt);
   }
 
   // 플레이 테스트에서 상태를 읽고 위치를 옮기기 위한 창구
-  Object.assign(window, { __game: { mech, rig, renderer, weapons, get world() { return trip.world; }, travel } });
+  Object.assign(window, { __game: { mech, pilot, crew, rig, renderer, weapons, get actor() { return crew.actor; }, get world() { return trip.world; }, travel } });
 
   ui.setLoading(1, '준비 완료');
   renderer.setAnimationLoop(frame);
   if (!params.has('autostart')) {
-    const place = await ui.waitForStart();
+    const { place, onFoot } = await ui.waitForStart();
     input.lock();
-    if (place !== 'space') await travel(place, groundSpawn, place === 'rocky' ? '카르곤 착륙' : '사하르 착륙');
+    if (place !== 'space') await travel(place, onFoot ? onFootSpawn : groundSpawn, place === 'rocky' ? '카르곤 착륙' : '사하르 착륙');
     started = true;
   }
 }

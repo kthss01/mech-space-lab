@@ -33,5 +33,12 @@
     "description": "메카 한 대를 실을 수 있는 화물칸과 수직 이착륙 노즐, 접히는 착륙 다리를 갖춘 길이 30m의 수송·탐사선입니다.",
     "file": "ship.glb",
     "renders": ["renders/ship_quarter.webp", "renders/ship_back.webp", "renders/ship_cockpit.webp", "renders/ship_flight.webp"]
+  },
+  {
+    "id": "pilot",
+    "name": "조종사",
+    "description": "메카를 타고 내리는 키 1.8m의 우주복 조종사입니다. 등에 생명유지장치를 멥니다.",
+    "file": "pilot.glb",
+    "renders": ["renders/pilot_quarter.webp", "renders/pilot_back.webp", "renders/pilot_bust.webp", "renders/pilot_run.webp"]
   }
 ]
