@@ -14,12 +14,13 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!);
 
 async function start(): Promise<void> {
   const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
   const params = new URLSearchParams(location.search);
+  let started = params.has('autostart');
   const input = new Input(canvas);
   ui.setLoading(0.1, '메카 불러오는 중');
   const mech = await createMech((p) => ui.setLoading(0.1 + p * 0.6, '메카 불러오는 중'));
@@ -133,7 +134,7 @@ async function start(): Promise<void> {
     const raw = timer.getDelta();
     const dt = Math.min(raw, 0.05);
     if (raw > 0) fps += (1 / raw - fps) * 0.05;
-    const state = input.poll();
+    const state = started ? input.poll() : input.idle();
     if (state.pressed.help) ui.toggleHelp();
 
     if (!travelling) mech.update(dt, state, rig.camera);
@@ -177,6 +178,7 @@ async function start(): Promise<void> {
   renderer.setAnimationLoop(frame);
   if (!params.has('autostart')) {
     await ui.waitForStart();
+    started = true;
     input.lock();
   }
 }

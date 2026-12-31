@@ -53,7 +53,7 @@ export function createSpaceWorld(renderer: THREE.WebGLRenderer): World {
       vec3 col = textureCube(uNebula, d).rgb;
       col *= col;
       float s = max(dot(d, uSun), 0.0);
-      col += vec3(1.0, 0.93, 0.82) * smoothstep(0.99955, 0.99972, s) * 40.0;
+      col += vec3(1.0, 0.93, 0.82) * smoothstep(0.99955, 0.99972, s) * 14.0;
       col += vec3(1.0, 0.72, 0.42) * (pow(s, 900.0) * 2.2 + pow(s, 80.0) * 0.28 + pow(s, 9.0) * 0.045);
       gl_FragColor = vec4(col, 1.0);
     }`, { uNebula: { value: bakeNebula(renderer, disposer) }, uSun: { value: SPACE_SUN } }));

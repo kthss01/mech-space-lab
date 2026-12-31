@@ -34,6 +34,8 @@ export function createAnimator(root: THREE.Object3D, clips: THREE.AnimationClip[
       if (!next) return;
       if (next !== current) {
         next.reset().play();
+        // 점프 입력 즉시 떠오르므로 클립 앞부분의 웅크림은 건너뛴다
+        if (name === 'Jump') next.time = next.getClip().duration * 0.4;
         if (current) next.crossFadeFrom(current, FADE, false);
         current = next;
       }

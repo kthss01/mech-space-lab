@@ -5,8 +5,11 @@ import { loadMechModel } from './model';
 import { createThrusters } from './thrusters';
 import { CENTER_Y, damp } from './util';
 
-const WALK = 10;
-const RUN = 24;
+const WALK = 8;
+const RUN = 20;
+/** 발이 미끄러지지 않는 클립 원래의 이동 속도(m/s). assets/mech/scripts/rig.py의 보폭과 주기에서 나온다 */
+const WALK_CLIP = 6.2;
+const RUN_CLIP = 13.5;
 const JUMP_HEIGHT = 9;
 const AIR_CRUISE = 45;
 const AIR_BOOST = 140;
@@ -255,9 +258,9 @@ export async function createMech(onProgress: (p: number) => void): Promise<MechC
       if (!state.grounded) clip = velocity.y > 1 ? 'Jump' : 'Fall';
       else if (landTimer > 0 && flat < 6) clip = 'Land';
       else if (flat > 0.8) {
-        const running = flat > (state.clip === 'Run' ? 14 : 16);
+        const running = flat > (state.clip === 'Run' ? 10.5 : 12.5);
         clip = running ? 'Run' : 'Walk';
-        timeScale = Math.max(0.4, flat / (running ? RUN : WALK));
+        timeScale = Math.max(0.4, flat / (running ? RUN_CLIP : WALK_CLIP));
       }
     } else {
       // 경계에서 떨리지 않도록 히스테리시스

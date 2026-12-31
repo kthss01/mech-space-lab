@@ -41,9 +41,9 @@ const FLAME_FRAG = /* glsl */ `
   varying float vFacing;
   varying float vNoise;
   void main() {
-    float fade = pow(max(1.0 - vT, 0.0), 1.4) * pow(vFacing, 1.3);
-    vec3 core = mix(vec3(2.2, 3.6, 5.0), vec3(5.0, 4.2, 6.0), uBoost);
-    vec3 tail = mix(vec3(0.15, 0.5, 2.4), vec3(1.8, 0.45, 2.6), uBoost);
+    float fade = pow(max(1.0 - vT, 0.0), 1.4) * pow(max(vFacing, 0.0), 1.3);
+    vec3 core = mix(vec3(0.9, 1.9, 3.0), vec3(1.5, 1.9, 3.4), uBoost);
+    vec3 tail = mix(vec3(0.08, 0.3, 1.5), vec3(0.55, 0.25, 1.6), uBoost);
     vec3 color = mix(core, tail, smoothstep(0.0, 0.65, vT)) * (0.75 + vNoise * 0.6);
     gl_FragColor = vec4(color, fade * uPower);
   }
@@ -68,7 +68,7 @@ const FLARE_FRAG = /* glsl */ `
   void main() {
     float d = length(vUv - 0.5) * 2.0;
     float a = pow(max(1.0 - d, 0.0), 2.2);
-    gl_FragColor = vec4(mix(vec3(0.8, 2.0, 4.0), vec3(3.0, 1.8, 4.5), uBoost), a * uPower * 0.65);
+    gl_FragColor = vec4(mix(vec3(0.5, 1.2, 2.4), vec3(0.9, 1.1, 2.6), uBoost), a * uPower * 0.3);
   }
 `;
 
@@ -79,7 +79,7 @@ const SPARK_VERT = /* glsl */ `
   void main() {
     vLife = life;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = min(64.0, 0.28 * life * uScale / max(-mv.z, 1.0));
+    gl_PointSize = min(10.0, 0.16 * life * uScale / max(-mv.z, 1.0));
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -89,7 +89,7 @@ const SPARK_FRAG = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0 || vLife <= 0.0) discard;
-    gl_FragColor = vec4(vec3(0.6, 1.6, 3.5), (1.0 - d) * vLife * 0.6);
+    gl_FragColor = vec4(vec3(0.5, 1.2, 2.4), (1.0 - d) * vLife * 0.45);
   }
 `;
 
@@ -164,11 +164,11 @@ export function createThrusters(container: THREE.Object3D, sockets: THREE.Object
       const power = uPower.value < 0.02 ? 0 : uPower.value;
       const boost = uBoost.value;
       const flicker = 0.92 + 0.08 * Math.sin(uTime.value * 47) * Math.sin(uTime.value * 31);
-      light.intensity = power * (60 + boost * 120) * flicker;
+      light.intensity = power * (40 + boost * 50) * flicker;
 
       container.updateWorldMatrix(true, true);
       container.getWorldQuaternion(invQuat).invert();
-      pending = Math.min(pending + dt * power * (150 + boost * 250), 40);
+      pending = Math.min(pending + dt * power * (90 + boost * 160), 40);
 
       for (const f of flames) {
         f.group.visible = power > 0;

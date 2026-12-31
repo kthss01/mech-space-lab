@@ -36,6 +36,14 @@ export class Input {
     try { void Promise.resolve(this.canvas.requestPointerLock()).catch(() => {}); } catch { /* 미지원 브라우저 */ }
   }
 
+  /** 시작 화면에서 쌓인 입력을 버리고 빈 상태를 돌려준다 */
+  idle(): InputState {
+    this.keys.clear();
+    this.lookX = this.lookY = this.wheel = 0;
+    this.justPressed.clear();
+    return this.poll();
+  }
+
   /** 프레임당 한 번만 호출한다 */
   poll(): InputState {
     const axis = (pos: string[], neg: string[]) =>
