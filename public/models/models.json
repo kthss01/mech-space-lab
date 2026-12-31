@@ -12,5 +12,12 @@
     "description": "발목이 높은 다리로 빠르게 달리는 높이 7m의 경량 정찰형입니다. 등의 레이돔과 넓은 센서 머리로 주변을 살피고, 돌출된 캐노피로 탑승합니다.",
     "file": "capella.glb",
     "renders": ["renders/capella-quarter.webp", "renders/capella-back.webp", "renders/capella-bust.webp", "renders/capella-run.webp", "renders/capella-cockpit.webp"]
+  },
+  {
+    "id": "dolmen",
+    "name": "돌멘 HB-03",
+    "description": "두꺼운 장갑과 등의 쌍포, 어깨 미사일실을 갖춘 중장갑 포격형입니다. 머리 위의 석판과 기둥 같은 다리로 포격 반동을 버팁니다.",
+    "file": "dolmen.glb",
+    "renders": ["renders/dolmen-quarter.webp", "renders/dolmen-back.webp", "renders/dolmen-bust.webp", "renders/dolmen-run.webp", "renders/dolmen-cockpit.webp"]
   }
 ]

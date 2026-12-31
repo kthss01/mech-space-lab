@@ -26,4 +26,16 @@ export const VEHICLES: readonly VehicleSpec[] = [
     air: { cruise: 55, boost: 165 },
     space: { cruise: 125, boost: 440 },
   },
+  {
+    id: 'dolmen',
+    name: '돌멘 HB-03',
+    description: '느리지만 단단한 중장갑 포격형 메카',
+    kind: 'mech',
+    file: 'dolmen.glb',
+    height: 7.5,
+    radius: 2.9,
+    ground: { walk: 5, run: 11, walkClip: 3.3, runClip: 6.8, jumpHeight: 5 },
+    air: { cruise: 30, boost: 90 },
+    space: { cruise: 85, boost: 300 },
+  },
 ];
