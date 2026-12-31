@@ -50,4 +50,15 @@ export const VEHICLES: readonly VehicleSpec[] = [
     air: { cruise: 65, boost: 190 },
     space: { cruise: 160, boost: 600 },
   },
+  {
+    id: 'durumi',
+    name: '두루미 HT-28',
+    description: '메카 한 대를 싣고 행성 사이를 오가는 수송·탐사선',
+    kind: 'ship',
+    file: 'ship.glb',
+    height: 9.7,
+    radius: 8,
+    air: { cruise: 75, boost: 220 },
+    space: { cruise: 260, boost: 900 },
+  },
 ];
