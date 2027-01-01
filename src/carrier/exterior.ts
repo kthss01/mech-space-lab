@@ -153,6 +153,193 @@ function createLights(disposer: Disposer) {
   return createBeacons(disposer, list);
 }
 
+/** 전투가 겨누고 쏘는 전함의 포 하나. 겨눌 곳이 없으면 천천히 좌우를 살핀다 */
+export interface CarrierGun {
+  /** 삼연장 주포면 true, 쌍열 대공포면 false */
+  readonly main: boolean;
+  readonly barrels: number;
+  /** 포탑의 회전축(월드) */
+  readonly position: THREE.Vector3;
+  /** 겨눈 곳을 포신이 가리키고 있다 */
+  readonly ready: boolean;
+  /** 선체에 가리지 않고 쏠 수 있는 방향인가 */
+  reaches(point: THREE.Vector3): boolean;
+  /** 겨눌 곳(월드). 매 프레임 부르고, null이면 살피기로 돌아간다 */
+  aim(point: THREE.Vector3 | null): void;
+  /** 포구의 위치와 방향(월드) */
+  muzzle(barrel: number, position: THREE.Vector3, direction: THREE.Vector3): void;
+}
+
+/** 전함의 포와 선체 좌표. 포는 모델을 다 받은 뒤에 채워진다 */
+export interface CarrierBattery {
+  /** 선체 중심(월드) */
+  readonly center: THREE.Vector3;
+  /** 선체 로컬 → 월드 */
+  readonly matrix: THREE.Matrix4;
+  readonly guns: readonly CarrierGun[];
+}
+
+/** 포탑의 치수(m, 포탑 로컬: +Z가 포구, 원점이 회전축 바닥). assets/carrier/scripts/carrier_parts.py의 turret_main·turret_aa와 맞춘다 */
+interface GunShape {
+  /** 압축할 때 메시 원점이 옮겨진 거리 */
+  offset: THREE.Vector3;
+  /** 포신이 오르내리는 축 */
+  trunnion: THREE.Vector3;
+  /** 포구 위치(trunnion 기준) */
+  tips: THREE.Vector3[];
+  /** 모델의 포신이 이미 들려 있는 각도 */
+  tilt: number;
+  /** 이어진 덩어리의 앞뒤 범위로 포신인지 가린다 */
+  isBarrel(near: number, far: number): boolean;
+  yaw: number;
+  pitch: [number, number];
+  /** 회전 속도(rad/s) */
+  slew: number;
+}
+const V3 = THREE.Vector3;
+const MAIN_GUN: GunShape = {
+  offset: new V3(0, 4.75, 8.33), trunnion: new V3(0, 3.2, 5.4), tips: [-3.3, 0, 3.3].map((x) => new V3(x, 0.34, 20)), tilt: 0.02,
+  isBarrel: (near) => near > 5, yaw: 2.1, pitch: [-0.02, 0.75], slew: 0.55,
+};
+const AA_GUN: GunShape = {
+  offset: new V3(0, 2, 1.9), trunnion: new V3(0, 2.1, 0.4), tips: [-1.35, 1.35].map((x) => new V3(x, 1, 5.6)), tilt: 0.178,
+  isBarrel: (_near, far) => far > 3.2, yaw: 1.6, pitch: [-0.1, 1.4], slew: 2.6,
+};
+
+const splits = new Map<THREE.BufferGeometry, [THREE.BufferGeometry, THREE.BufferGeometry]>();
+/** 한 덩어리로 합쳐진 포탑 메시를 받침과 포신으로 나눈다. 정점은 함께 쓰고 색인만 나눈다 */
+function splitGun(mesh: THREE.Mesh, shape: GunShape): [THREE.BufferGeometry, THREE.BufferGeometry] {
+  const found = splits.get(mesh.geometry);
+  if (found) return found;
+  const { geometry } = mesh;
+  const position = geometry.getAttribute('position');
+  const index = geometry.index!;
+  const parent = Array.from({ length: position.count }, (_, i) => i);
+  const top = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  // 모서리에서 갈라진 정점은 위치가 같으면 이어진 것으로 본다
+  const at = new Map<string, number>();
+  for (let i = 0; i < position.count; i++) {
+    const key = `${position.getX(i).toFixed(4)},${position.getY(i).toFixed(4)},${position.getZ(i).toFixed(4)}`;
+    const same = at.get(key);
+    if (same === undefined) at.set(key, i);
+    else parent[top(i)] = top(same);
+  }
+  for (let i = 0; i < index.count; i += 3) {
+    parent[top(index.getX(i + 1))] = top(index.getX(i));
+    parent[top(index.getX(i + 2))] = top(index.getX(i));
+  }
+  const near = new Map<number, number>();
+  const far = new Map<number, number>();
+  for (let i = 0; i < position.count; i++) {
+    const z = position.getZ(i) * mesh.scale.z + shape.offset.z;
+    const k = top(i);
+    near.set(k, Math.min(near.get(k) ?? Infinity, z));
+    far.set(k, Math.max(far.get(k) ?? -Infinity, z));
+  }
+  const lists: [number[], number[]] = [[], []];
+  for (let i = 0; i < index.count; i += 3) {
+    const k = top(index.getX(i));
+    lists[shape.isBarrel(near.get(k)!, far.get(k)!) ? 1 : 0].push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+  }
+  const pair = lists.map((list) => {
+    const part = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(geometry.attributes)) part.setAttribute(name, attribute);
+    part.setIndex(list);
+    part.boundingSphere = geometry.boundingSphere ?? (geometry.computeBoundingSphere(), geometry.boundingSphere);
+    return part;
+  }) as [THREE.BufferGeometry, THREE.BufferGeometry];
+  splits.set(geometry, pair);
+  return pair;
+}
+
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const AXIS_Y = new THREE.Vector3(0, 1, 0);
+/** 포탑 메시를 좌우로 도는 받침과 위아래로 움직이는 포신으로 바꿔 단다 */
+function createGun(mesh: THREE.Mesh, hull: THREE.Object3D, seed: number): CarrierGun & { update(dt: number, time: number): void } {
+  const main = mesh.name.startsWith('Turret_Main');
+  const shape = main ? MAIN_GUN : AA_GUN;
+  const [base, barrel] = splitGun(mesh, shape);
+  const mount = new THREE.Group();
+  mount.name = mesh.name;
+  mount.quaternion.copy(mesh.quaternion);
+  mount.position.copy(mesh.position).sub(shape.offset.clone().applyQuaternion(mesh.quaternion));
+  const yawNode = new THREE.Group();
+  const pitchNode = new THREE.Group();
+  pitchNode.position.copy(shape.trunnion);
+  const part = (geometry: THREE.BufferGeometry, parent: THREE.Object3D) => {
+    const m = new THREE.Mesh(geometry, mesh.material);
+    m.scale.copy(mesh.scale);
+    m.position.copy(shape.offset).sub(parent.position);
+    m.castShadow = mesh.castShadow;
+    m.receiveShadow = mesh.receiveShadow;
+    parent.add(m);
+  };
+  part(base, yawNode);
+  part(barrel, pitchNode);
+  yawNode.add(pitchNode);
+  mount.add(yawNode);
+  mesh.parent!.add(mount);
+  mesh.removeFromParent();
+  hull.updateWorldMatrix(true, false);
+  mount.updateWorldMatrix(true, true);
+
+  const world = mount.matrixWorld.clone();
+  const inverse = world.clone().invert();
+  const local = new THREE.Vector3();
+  const rate = main ? 0.05 : 0.16 + (seed % 5) * 0.03;
+  const swing = main ? 0.3 : 0.9;
+  let yaw = 0;
+  let pitch = 0.1;
+  let wantYaw = 0;
+  let wantPitch = 0.1;
+  let aiming = false;
+  function solve(point: THREE.Vector3): boolean {
+    local.copy(point).applyMatrix4(inverse);
+    const a = Math.atan2(local.x, local.z);
+    const e = Math.atan2(local.y - shape.trunnion.y, Math.hypot(local.x, local.z) - shape.trunnion.z);
+    wantYaw = THREE.MathUtils.clamp(a, -shape.yaw, shape.yaw);
+    wantPitch = THREE.MathUtils.clamp(e, shape.pitch[0], shape.pitch[1]);
+    return wantYaw === a && wantPitch === e;
+  }
+  let within = false;
+  return {
+    main, barrels: shape.tips.length,
+    position: new THREE.Vector3().setFromMatrixPosition(world),
+    get ready() { return aiming && within && Math.abs(wantYaw - yaw) + Math.abs(wantPitch - pitch) < (main ? 0.03 : 0.12); },
+    reaches(point) {
+      const keepYaw = wantYaw;
+      const keepPitch = wantPitch;
+      const ok = solve(point);
+      wantYaw = keepYaw;
+      wantPitch = keepPitch;
+      return ok;
+    },
+    aim(point) {
+      aiming = !!point;
+      if (point) within = solve(point);
+    },
+    muzzle(i, position, direction) {
+      const lift = -(pitch - shape.tilt);
+      position.copy(shape.tips[i]).applyAxisAngle(AXIS_X, lift).add(shape.trunnion).applyAxisAngle(AXIS_Y, yaw).applyMatrix4(world);
+      direction.set(0, Math.sin(pitch), Math.cos(pitch)).applyAxisAngle(AXIS_Y, yaw).transformDirection(world);
+    },
+    update(dt, time) {
+      if (!aiming) {
+        wantYaw = Math.sin(time * rate + seed * 1.7) * swing;
+        wantPitch = main ? 0.04 : 0.35;
+      }
+      const step = shape.slew * (aiming ? 1 : 0.35) * dt;
+      yaw += THREE.MathUtils.clamp(wantYaw - yaw, -step, step);
+      pitch += THREE.MathUtils.clamp(wantPitch - pitch, -step, step);
+      yawNode.rotation.y = yaw;
+      pitchNode.rotation.x = -(pitch - shape.tilt);
+    },
+  };
+}
+
 /** 선체를 감싸는 구 목록(x, y, z, 반지름). 사출 통로(|x| < 10, y = -6..10, z > 101)와 그 앞은 비운다 */
 function hullSpheres(): [number, number, number, number][] {
   const out: [number, number, number, number][] = [];
@@ -187,7 +374,7 @@ export function createCarrierExterior(disposer: Disposer, position: THREE.Vector
 
   const beacons = createLights(disposer);
   root.add(beacons.points);
-  const turrets: { node: THREE.Object3D; rest: THREE.Quaternion; rate: number; swing: number; phase: number }[] = [];
+  const guns: ReturnType<typeof createGun>[] = [];
   let radar: THREE.Object3D | undefined;
   let plumes: { uTime: THREE.IUniform<number> } | null = null;
   let alive = true;
@@ -196,15 +383,14 @@ export function createCarrierExterior(disposer: Disposer, position: THREE.Vector
 
   function attach(original: THREE.Object3D): void {
     const model = original.clone(true);
+    root.add(model);
+    const turrets: THREE.Mesh[] = [];
     model.traverse((o) => {
       if (o.name === 'Radar') radar = o;
-      if (!o.name.startsWith('Turret_')) return;
-      const main = o.name.startsWith('Turret_Main');
-      const i = turrets.length;
-      turrets.push({ node: o, rest: o.quaternion.clone(), rate: main ? 0.05 : 0.16 + (i % 5) * 0.03, swing: main ? 0.3 : 0.9, phase: i * 1.7 });
+      if (o instanceof THREE.Mesh && o.name.startsWith('Turret_')) turrets.push(o);
     });
+    for (const mesh of turrets) guns.push(createGun(mesh, model, guns.length));
     plumes = createPlumes(disposer, model);
-    root.add(model);
   }
   // 이미 받아 둔 모델은 바로 붙여야 월드를 준비하는 동안 셰이더까지 함께 컴파일된다
   if (source) attach(source);
@@ -219,10 +405,11 @@ export function createCarrierExterior(disposer: Disposer, position: THREE.Vector
   }
 
   const colliders: Sphere[] = hullSpheres().map(([x, y, z, radius]) => ({ center: new THREE.Vector3(x, y, z).applyMatrix4(root.matrixWorld), radius }));
-  const axis = new THREE.Vector3(0, 1, 0);
-  const turn = new THREE.Quaternion();
+  let last = 0;
+  const battery: CarrierBattery = { center: root.position, matrix: root.matrixWorld, guns };
   return {
     object: root,
+    battery,
     loading,
     colliders,
     /** 사출구 앞. 도킹 거리와 사출 뒤 나타나는 자리의 기준이다 */
@@ -231,7 +418,9 @@ export function createCarrierExterior(disposer: Disposer, position: THREE.Vector
       beacons.uniforms.uTime.value = time;
       if (plumes) plumes.uTime.value = time;
       if (radar) radar.rotation.y = time * 0.7;
-      for (const t of turrets) t.node.quaternion.copy(t.rest).multiply(turn.setFromAxisAngle(axis, Math.sin(time * t.rate + t.phase) * t.swing));
+      const dt = THREE.MathUtils.clamp(time - last, 0, 0.1);
+      last = time;
+      for (const gun of guns) gun.update(dt, time);
     },
   };
 }

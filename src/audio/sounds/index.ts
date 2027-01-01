@@ -3,6 +3,7 @@ import { finish, rng, SR, type Channels } from '../dsp';
 import { BOARDING_SOUNDS, UI_SOUNDS } from './boarding';
 import { COMBAT_SOUNDS } from './combat';
 import type { SoundDef } from './def';
+import { ENEMY_SOUNDS } from './enemy';
 import { LAUNCH_SOUNDS } from './launch';
 import { MECH_SOUNDS } from './mech';
 import { TRAVEL_SOUNDS } from './travel';
@@ -13,6 +14,7 @@ const all = {
   ...LAUNCH_SOUNDS,
   ...BOARDING_SOUNDS,
   ...COMBAT_SOUNDS,
+  ...ENEMY_SOUNDS,
   ...TRAVEL_SOUNDS,
   ...MECH_SOUNDS,
   ...UI_SOUNDS,
