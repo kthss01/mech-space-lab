@@ -5,6 +5,7 @@
 | 종류 | 이름 | 부품 정의 | 웹용 파일 |
 |---|---|---|---|
 | raider | 곰치 RT-2 | `scripts/raider.py` | `public/models/enemies/raider.glb` |
+| lancer | 새치 RT-4 | `scripts/lancer.py` | `public/models/enemies/lancer.glb` |
 
 제작 순서(저장소 최상위, Git Bash). 모델링과 베이크 도구는 `assets/mech/scripts/`의 것을 함께 쓴다.
 

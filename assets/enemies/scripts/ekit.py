@@ -18,7 +18,7 @@ RED = {
     'glow': {'col': (.25, .01, .008), 'emi': (1., .0, .03), 'emi_str': 1.9},
     'burner': {'col': (.25, .02, .008), 'emi': (1., .0, .03), 'emi_str': 1.9},
 }
-materials.SPEC['blade'] = ((.3, .03, .02), 0., .3, None, 0, (1., .0, .07), 3.8)
+materials.SPEC['blade'] = ((.3, .03, .02), 0., .3, None, 0, (1., .0, .03), 2.6)
 
 
 def pa(bm, m, b, mat='white', bv=.02, post=None, xf=None, keep=False): return add(bm, m, b, mat, bv, 1, post, xf=xf, keep=keep)
