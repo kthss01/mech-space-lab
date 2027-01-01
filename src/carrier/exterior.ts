@@ -273,7 +273,8 @@ function createGun(mesh: THREE.Mesh, hull: THREE.Object3D, seed: number): Carrie
     const m = new THREE.Mesh(geometry, mesh.material);
     m.scale.copy(mesh.scale);
     m.position.copy(shape.offset).sub(parent.position);
-    m.castShadow = mesh.castShadow;
+    // 대공포의 가는 포신까지 그림자를 드리울 필요는 없다
+    m.castShadow = mesh.castShadow && (main || parent === yawNode);
     m.receiveShadow = mesh.receiveShadow;
     parent.add(m);
   };

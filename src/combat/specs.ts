@@ -58,7 +58,7 @@ export interface ShotSpec {
   turn: number;
 }
 export const SHOTS: Record<ShotKind, ShotSpec> = {
-  bolt: { speed: 320, life: 2.6, damage: 7, siege: 4, size: 0.5, length: 15, width: 0.42, color: [6, 0.9, 0.5], trail: [2.2, 0.12, 0.1], turn: 0 },
+  bolt: { speed: 350, life: 2.6, damage: 7, siege: 4, size: 0.5, length: 15, width: 0.42, color: [6, 0.9, 0.5], trail: [2.2, 0.12, 0.1], turn: 0 },
   heavy: { speed: 270, life: 3.4, damage: 13, siege: 9, size: 1, length: 20, width: 0.95, color: [6.5, 1.3, 0.6], trail: [2.6, 0.16, 0.12], turn: 0 },
   missile: { speed: 215, life: 7, damage: 11, siege: 9, size: 2.2, length: 0, width: 0, color: [5, 1.6, 0.6], trail: [0.3, 0.16, 0.14], turn: 0.8 },
   flak: { speed: 680, life: 0.8, damage: 0.22, siege: 0, size: 0, length: 20, width: 0.3, color: [3.8, 3.1, 1.5], trail: [0, 0, 0], turn: 0 },

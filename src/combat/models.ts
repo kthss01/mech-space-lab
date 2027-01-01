@@ -8,6 +8,7 @@ import { createFallbackModel } from '../mech/fallback';
 import { ENEMIES } from './specs';
 import type { EnemyKind } from './types';
 
+const refresh = THREE.Object3D.prototype.updateMatrixWorld;
 export const KINDS: readonly EnemyKind[] = ['raider', 'lancer', 'warden'];
 /** 미리 만들어 두는 기체 수. 넘치면 그때 더 만든다 */
 const POOL: Record<EnemyKind, number> = { raider: 7, lancer: 4, warden: 2 };
@@ -122,6 +123,8 @@ function createBody(kind: EnemyKind, source: Source): Body {
   const root = new THREE.Group();
   model.position.y -= ENEMIES[kind].height / 2;
   root.add(model);
+  // 뼈대의 행렬은 아래 update에서 프레임마다 한 번만 계산한다. 그릴 때 다시 계산하지 않게 막는다
+  root.updateMatrixWorld = () => {};
 
   const meshes: { mesh: THREE.Mesh; looks: Record<Look, THREE.Material> }[] = [];
   const thrusters: THREE.Object3D[] = [];
@@ -182,7 +185,7 @@ function createBody(kind: EnemyKind, source: Source): Body {
       if (busy > 0 && (busy -= dt) <= 0) to(actions.get(base) ?? actions.get('Hover'), 0.25);
       mixer.update(dt);
       // 총구와 추진기 위치를 바로 쓰므로 여기서 갱신한다
-      root.updateMatrixWorld(true);
+      refresh.call(root, true);
     },
     reset() {
       mixer.stopAllAction();
@@ -244,7 +247,8 @@ export function createHangar(active: THREE.Object3D) {
       if (!at) return;
       idle.position.copy(at);
       idle.scale.setScalar(1e-4);
-      THREE.Object3D.prototype.updateMatrixWorld.call(idle, true);
+      refresh.call(idle, true);
+      for (const body of idle.children) refresh.call(body, true);
     },
   };
 }
