@@ -132,20 +132,26 @@ export function setVolume(volume: number, muted = settings.muted): void {
 
 /**
  * 브라우저의 자동 재생 제한 때문에 첫 입력 뒤에 소리를 켠다.
+ * 소리 장치를 처음 여는 데 0.3초 넘게 걸리고 그동안 화면이 멈추므로, 장치는 로딩 중에 미리 열어 둔다.
  * 창이 가려지면 멈추고 다시 보이면 이어 간다.
  */
 export function installAudio(ready: (ctx: AudioContext, mix: Mix) => void): void {
   onReady = ready;
   if (ctx && mix) ready(ctx, mix);
+  const openDevice = (): AudioContext | null => {
+    try {
+      return new AudioContext({ latencyHint: 'interactive' });
+    } catch {
+      return null;
+    }
+  };
+  let device = openDevice();
   const unlock = (): void => {
-    // 입력으로 인정되기 전에 만들면 브라우저가 경고를 낸다
+    // 입력으로 인정되기 전에 소리를 내면 브라우저가 경고를 낸다
     if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
     if (!ctx) {
-      try {
-        ctx = new AudioContext({ latencyHint: 'interactive' });
-      } catch {
-        return;
-      }
+      ctx = device ??= openDevice();
+      if (!ctx) return;
       mix = buildMix(ctx, target());
       onReady?.(ctx, mix);
     }

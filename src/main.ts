@@ -34,10 +34,11 @@ async function start(): Promise<void> {
 
   const params = new URLSearchParams(location.search);
   let started = params.has('autostart');
-  const audio = createAudio();
   const input = new Input(canvas);
   const touch = touchDevice ? createTouchControls(uiRoot, input) : null;
   const bakes = compileBakes(renderer);
+  // 소리 장치를 여는 동안 메인 스레드가 멈추므로, 셰이더 컴파일과 내려받기를 시작한 뒤에 연다
+  const audio = createAudio();
   ui.setLoading(0.1, '메카 불러오는 중');
   const [mech, pilot] = await Promise.all([
     createVehicle(VEHICLES[0], (p) => ui.setLoading(0.1 + p * 0.6, '메카 불러오는 중')),
