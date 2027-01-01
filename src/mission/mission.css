@@ -83,10 +83,11 @@
 .touch .ms-objective { top: 10px; padding: 0.4em 0.75em; }
 .touch .ms-objective .ui-label { display: none; }
 .touch .ms-carrier { margin-top: 0.2em; }
-.touch .ms-offer { top: 190px; width: auto; }
+.touch .ms-offer { top: 220px; width: auto; }
 .touch .ms-offer kbd { display: none; }
 .touch .ms-vitals { left: 10px; right: auto; top: 172px; bottom: auto; width: 15em; padding: 0.4em 0.75em; grid-template-columns: 1fr 1fr; gap: 0.75em; }
 .touch .ms-radio { top: 260px; width: max-content; }
 @media (orientation: landscape) {
   .touch .ms-radio { top: 74px; }
+  .touch .ms-offer { top: 172px; right: 184px; }
 }

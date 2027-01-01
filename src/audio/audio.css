@@ -34,8 +34,8 @@
   .audio-control button { min-height: 34px; }
 }
 
-/* 좁은 화면에서는 위쪽 가운데가 계기판과 겹치므로 계기판 아래 오른쪽에 둔다 */
-@media (max-width: 700px) {
+/* 좁은 화면과 가로로 든 휴대전화에서는 위쪽 가운데의 계기판·무기 칸을 피해 오른쪽 계기판 아래에 둔다 */
+@media (max-width: 700px), (hover: none) and (pointer: coarse) and (max-height: 500px) {
   .audio-control { top: 172px; left: auto; right: 10px; transform: none; }
   .audio-control input { width: 64px; }
 }
