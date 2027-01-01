@@ -77,6 +77,35 @@ burn?.stop(1.5);                                                    // 1.5초 �
 | `impact` | 탄이 맞은 곳 | `position` |
 | `explosion` | 대상 파괴, 미사일 폭발 | `position`, 먼 거리면 `refDistance: 80` 이상 |
 
+### 전투와 빔 검 (연결됨)
+
+`src/combat/`과 `src/weapons/`에서 부른다.
+
+| 이름 | 소리 |
+| --- | --- |
+| `enemyBeam` | 적 빔 |
+| `enemyHeavy` | 적 집중 포격 |
+| `enemyCharge` | 적 조준 |
+| `enemyDash` | 적 돌진 |
+| `enemySlash` | 적 베기 |
+| `shieldHit` | 실드 피격 |
+| `shieldBreak` | 실드 소진 |
+| `shieldUp` | 실드 회복 |
+| `armorHit` | 장갑 피격 |
+| `flak` | 대공포 |
+| `carrierGun` | 전함 주포 |
+
+| 이름 | 소리 |
+| --- | --- |
+| `saberDraw` | 빔 검 꺼내기 |
+| `saberSheath` | 빔 검 넣기 |
+| `saberSwing` | 빔 검 휘두르기 |
+| `saberHeavy` | 빔 검 내려찍기 |
+| `saberHit` | 빔 검 명중 |
+| `saberBlock` | 빔 검 막기 |
+| `saberParry` | 빔 검 튕겨 내기 |
+| `saberHum` | 빔 검 울림 |
+
 ### 이동 (대기권 돌파, 비행선)
 
 | 이름 | 부를 때 |
