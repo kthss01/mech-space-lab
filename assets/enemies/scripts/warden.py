@@ -15,6 +15,7 @@ FX = [('Thruster_Back_*', 'body', (.62, 2.28, 6.72), (.05, .7, -1)), ('Thruster_
       ('Muzzle_Shoulder_*', 'cannon', (1.42, -3.3, 10.1), (0, -1, 0)), ('Muzzle_Chest', 'body', (0, -1.72, 7.1), (0, -1, 0)), ('Muzzle_Arm', 'armgun', cn(0, -2.35, 0), (0, -1, 0)),
       ('Blade_Root', 'blade', bl(0, -.95, -.02), (0, -1, 0)), ('Blade_Tip', 'blade', bl(0, -7.0, .16), (0, -1, 0))]
 SIDED = {'arm', 'cannon', 'cape'}
+BAKE_APART = {'cape': (0, 12, 0)}   # 망토가 팔꿈치와 팔 지느러미에 닿아 있다
 PALETTE = RED
 VIEW_SCALE = 1.5
 VIEWS = {'fly': ((-16, -20, 11), (0, .6, 7), 50), 'q': ((-15.5, -22.5, 6.8), (0, 0, 6.2), 52), 'front': ((0, -28.5, 6.9), (0, 0, 6.2), 52), 'back': ((14, 24, 9.6), (0, 0, 6.2), 52)}
@@ -174,7 +175,7 @@ def mantle(p, t, open_=0., trail=0., k=1.):
 
 def hover(t):
     b, c = wave(t), wave(t, -.15); p = Pose().move('body', 0, 0, .12 * b)
-    p.set('body', 5 + .8 * c, 0, 5).set('waist', 3 + c).set('tail', 4 + 4 * wave(t, -.2)).set('tail2', 6 + 6 * wave(t, -.35)).set('head', -3 - c, 0, -5 + 6 * wave(t, .1)); mantle(p, t, 4)
+    p.set('body', 5 + .8 * c, 0, 5).set('waist', 3 + c).set('tail', 4 + 4 * wave(t, -.2)).set('tail2', 6 + 6 * wave(t, -.35)).set('head', -3 - c, 0, -5 + 6 * wave(t, .1)); mantle(p, t, 17, 17)   # 팔꿈치가 닿지 않게 뒤로 벌려 둔다
     p.lr('pauldron', 0, 1.5 * b).lr('cannon', 2 + c)
     left(p, 3.0, -.6 + .05 * c, 4.7 + .06 * b).face('armgun', 42 + 2 * c, 0, -10)
     return right(p, -3.0, -.5 + .05 * c, 4.45 + .06 * b).face('blade', 36 + 2 * c, 0, 12)
@@ -191,7 +192,7 @@ def fly(t):
 def aim(t):
     """어깨의 쌍포와 왼팔의 포를 정면으로 겨눈다"""
     b, c = wave(t), wave(t, -.15); p = Pose().move('body', 0, 0, .07 * b)
-    p.set('body', 9 + .5 * c, 0, 0).set('waist', 8).set('tail', 14 + 3 * c).set('tail2', 12 + 4 * c).set('head', -9, 0, 0); mantle(p, t, 16, 4)
+    p.set('body', 9 + .5 * c, 0, 0).set('waist', 8).set('tail', 14 + 3 * c).set('tail2', 12 + 4 * c).set('head', -9, 0, 0); mantle(p, t, 18, 14)
     p.lr('pauldron', -3, 6).face('cannon_L').face('cannon_R')
     left(p, 2.35, -2.3 + .03 * c, 7.1, (.9, .5, -.6)).face('armgun', 0, 0, 0)
     return right(p, -3.4, .8, 5.1).face('blade', 48 + c, 0, -32)
@@ -200,7 +201,7 @@ def aim(t):
 def hit(t):
     k = curve(t, [(0, 0), (.22, 1), (.45, .7), (1, 0)]); p = hover(0).move('body', 0, .4 * k, .04 * k)
     p.add('body', -15 * k, 4 * k, 10 * k).add('head', 15 * k, 0, -12 * k).add('waist', 9 * k).add('tail', -16 * k).add('tail2', -18 * k).lr('cannon', 2 - 9 * k)
-    for s, sg in (('L', 1), ('R', -1)): p.add('cape_s_' + s, -9 * k, -12 * k * sg).add('cape_b_' + s, -14 * k, -5 * k * sg)
+    for s, sg in (('L', 1), ('R', -1)): p.add('cape_s_' + s, 3 * k, -12 * k * sg).add('cape_b_' + s, -14 * k, -5 * k * sg)
     left(p, 3.0 + .3 * k, -.6, 4.7 + .5 * k).face('armgun', mix(42, 20, k), 0, mix(-10, 10, k))
     return right(p, -3.0 - .3 * k, -.5, 4.45 + .5 * k).face('blade', mix(36, 14, k), 0, mix(12, -10, k))
 
@@ -211,7 +212,7 @@ def slash(t):
     p.move('body', 0, K(0, .3, -.6, -.55, 0), K(0, .1, -.1, -.1, 0)).set('body', K(5, -2, 22, 24, 5), 0, K(5, -44, 46, 54, 5)).set('head', K(-3, 2, -18, -20, -3), 0, K(-5, 38, -38, -44, -5))
     p.set('waist', K(3, 8, -4, -4, 3), 0, K(0, 14, -14, -18, 0)).set('tail', K(4, 10, -12, -14, 4), 0, K(0, 10, -18, -24, 0)).set('tail2', K(6, 14, -14, -20, 6), 0, K(0, 12, -20, -26, 0))
     for s, sg in (('L', 1), ('R', -1)):
-        p.set('cape_s_' + s, K(0, 6, -10, -4, 0), -K(4, 14, 26, 20, 4) * sg); p.set('cape_b_' + s, K(0, 8, -14, -6, 0), -K(2, 8, 14, 10, 2) * sg)
+        p.add('cape_s_' + s, K(0, 6, -5, -2, 0), -K(0, 8, 18, 13, 0) * sg); p.add('cape_b_' + s, K(0, 8, -10, -4, 0), -K(0, 6, 10, 7, 0) * sg)
     left(p, K(3.0, 2.4, 3.6, 3.7, 3.0), K(-.6, -1.6, .9, .9, -.6), K(4.7, 6.2, 5.3, 5.1, 4.7)).face('armgun', K(42, 15, 50, 55, 42), 0, K(-10, -20, 40, 50, -10))
     return right(p, K(-3.0, -4.0, -.9, -.3, -3.0), K(-.5, .2, -2.9, -2.5, -.5), K(4.45, 8.3, 6.5, 5.7, 4.45)).face('blade', K(36, -38, 8, 20, 36), K(0, -62, -66, -60, 0), K(12, -92, 42, 92, 12))
 
@@ -220,7 +221,7 @@ def down(t):
     """눈빛은 코드에서 끈다. 망토가 벌어지고 칼과 포가 처지며 천천히 기운다"""
     a, b, c = curve(t, [(0, 0), (.12, -.25), (.5, .8), (1, 1)]), smooth(t * 1.5 - .15), smooth(t * 1.5 - .45); tw = math.sin(t * 60) * max(0, 1 - t * 1.7) * 2; p = hover(0)
     p.move('body', 0, .1 * a, -.7 * b).add('body', 26 * a + tw, 15 * b, 10 * b + tw).add('head', 26 * b, 6 * c, -12 * c).add('waist', 10 * b).add('tail', -22 * b).add('tail2', -34 * c).lr('cannon', mix(2, 24, c))
-    for s, sg, k in (('L', 1, 1), ('R', -1, .7)): p.add('cape_s_' + s, -16 * b * k, -24 * c * k * sg).add('cape_b_' + s, -24 * c * k, -12 * b * sg)
+    for s, sg, k in (('L', 1, 1), ('R', -1, .7)): p.add('cape_s_' + s, -9 * b * k, -24 * c * k * sg).add('cape_b_' + s, -24 * c * k, -12 * b * sg)
     left(p, mix(3.0, 2.6, b), mix(-.6, -1.3, b), mix(4.7, 4.2, b)).face('armgun', mix(42, 86, c), 0, mix(-10, 8, c))
     return right(p, mix(-3.0, -2.7, b), mix(-.5, -1.2, b), mix(4.45, 4.1, b)).face('blade', mix(36, 88, c), 0, mix(12, -6, c))
 
