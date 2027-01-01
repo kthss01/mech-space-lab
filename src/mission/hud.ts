@@ -71,6 +71,8 @@ export function createMissionHud(root: HTMLElement, actions: Actions) {
   const pain = h('div', 'ms-pain');
 
   const el = h('div', 'ms-root', pain, ring, warning, offer, objective, vitals, radio);
+  // 첫 갱신 전에는 로딩 화면 위로 비치지 않게 한다
+  for (const part of [warning, offer, objective, vitals, ...aims]) part.hidden = true;
   root.append(el);
   let report: HTMLElement | null = null;
 
