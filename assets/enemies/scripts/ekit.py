@@ -6,14 +6,14 @@ import hs, materials
 if 'blade' not in hs.M: hs.MATS.append('blade'); hs.M['blade'] = len(hs.MATS) - 1
 from kit import *
 
-# 흑철 골조에 검붉은 갑각. white는 주 장갑, gray는 보조 장갑, decal은 뼈색 표식이다
+# 흑철 골조에 검붉은 갑각. 우주 장면에는 환경맵이 없어 금속도가 높으면 새까매지므로 낮게 잡는다. white는 주 장갑, gray는 보조 장갑, decal은 뼈색 표식이다
 RED = {
-    'white': {'col': (.098, .0085, .009), 'rough': .38, 'metal': .25, 'wear_col': (.3, .2, .17), 'wear': .9},
-    'accent': {'col': (.215, .012, .01), 'rough': .34, 'metal': .15, 'wear_col': (.3, .22, .2), 'wear': .9},
-    'gray': {'col': (.04, .04, .045), 'rough': .4, 'metal': .6, 'wear_col': (.34, .31, .3), 'wear': .9},
-    'dark': {'col': (.026, .026, .03), 'rough': .45, 'metal': .5, 'wear_col': (.3, .28, .27), 'wear': .8},
-    'frame': {'col': (.06, .056, .055), 'rough': .42},
-    'steel': {'col': (.3, .27, .25), 'rough': .3},
+    'white': {'col': (.15, .012, .012), 'rough': .42, 'metal': .05, 'wear_col': (.3, .2, .17), 'wear': .9},
+    'accent': {'col': (.3, .016, .012), 'rough': .38, 'metal': .05, 'wear_col': (.3, .22, .2), 'wear': .9},
+    'gray': {'col': (.062, .06, .068), 'rough': .42, 'metal': .2, 'wear_col': (.34, .31, .3), 'wear': .9},
+    'dark': {'col': (.034, .033, .038), 'rough': .48, 'metal': .2, 'wear_col': (.3, .28, .27), 'wear': .8},
+    'frame': {'col': (.075, .07, .07), 'rough': .44, 'metal': .4},
+    'steel': {'col': (.3, .27, .25), 'rough': .32, 'metal': .6},
     'decal': {'col': (.46, .38, .31), 'rough': .5},
     'glow': {'col': (.25, .01, .008), 'emi': (1., .0, .03), 'emi_str': 1.9},
     'burner': {'col': (.25, .02, .008), 'emi': (1., .0, .03), 'emi_str': 1.9},

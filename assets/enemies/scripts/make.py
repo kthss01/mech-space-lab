@@ -45,7 +45,11 @@ if baked:
     for d in ('blend', 'textures', 'glb'): os.makedirs(P(d), exist_ok=True)
     bake.unwrap(mods)
     if not a.skip_bake:
+        # 바인드 자세에서 겹치는 부품은 굽는 동안만 떼어 놓는다. 겹친 채 구우면 닿은 자국이 텍스처에 남는다
+        apart = getattr(parts, 'BAKE_APART', {})
+        for k, d in apart.items(): mods[k].location = d
         build.studio(a.samples); bake.bake(mods, P('textures'), a.size, a.samples)
+        for k in apart: mods[k].location = (0, 0, 0)
         for o in [o for o in bpy.data.objects if o.name.startswith('_')]: bpy.data.objects.remove(o)
     finish_materials(mods)
 mods = build.mirror(mods); ob = erig.create(mods, parts); me = bpy.data.objects['Enemy']
