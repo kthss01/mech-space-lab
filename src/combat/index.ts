@@ -204,7 +204,7 @@ export function createCombat(): Combat {
           before.copy(center);
           seen.copy(mech.velocity);
         }
-        seen.lerp(mech.velocity, 1 - Math.exp(-2.2 * dt));
+        seen.lerp(mech.velocity, 1 - Math.exp(-3 * dt));
         field.playerRadius = mech.spec.height * 0.42;
       }
       present = !!mech;

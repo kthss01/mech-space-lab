@@ -295,7 +295,7 @@ export function createUnits(fx: CombatEffects, shots: Shots, hangar: Hangar, rep
     setPhase(u, 'attack');
     u.aiming = u.onPlayer;
     u.timer = 0;
-    u.rounds = u.attack === 'volley' ? 3 : u.attack === 'barrage' ? (u.raged ? 10 : 6) : u.attack === 'missiles' ? (u.raged ? 9 : 6) : 0;
+    u.rounds = u.attack === 'volley' ? 4 : u.attack === 'barrage' ? (u.raged ? 10 : 6) : u.attack === 'missiles' ? (u.raged ? 9 : 6) : 0;
     if (u.attack === 'lunge' || u.attack === 'sweep') {
       u.dash.subVectors(u.aim, u.position).normalize();
       u.pace = Math.max(u.velocity.dot(u.dash), 60);
