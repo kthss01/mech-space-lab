@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MUZZLE_PREFIX } from '../core/types';
 import { damp } from '../mech/util';
-import type { WeaponId } from './specs';
+import type { GunId } from './specs';
 
 const UP = new THREE.Vector3(0, 1, 0);
 /** 대기 중 무기를 살짝 내려 든다 */
@@ -16,7 +16,7 @@ const REST = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0),
 const PITCH_UP = new THREE.Vector3(1, 0, 0);
 /** 바인드 자세에서 어깨 뼈 기준 포드 위치 */
 const POD_OFFSET = new THREE.Vector3(0.36, 0.76, -0.12);
-const FILES: Record<WeaponId, string> = { rifle: 'rifle', cannon: 'cannon', missile: 'pod' };
+const FILES: Record<GunId, string> = { rifle: 'rifle', cannon: 'cannon', missile: 'pod' };
 
 interface Model {
   root: THREE.Group;
@@ -36,15 +36,18 @@ export interface AimState {
   point: THREE.Vector3;
   /** 조준·발사 중이면 true */
   engaged: boolean;
-  weapon: WeaponId;
+  /** 고른 총. 빔 검을 들었으면 null */
+  weapon: GunId | null;
   grounded: boolean;
   /** 반동 0..1 */
   kick: number;
   /** 무기를 꺼내는 중이면 1보다 작다 */
   drawn: number;
+  /** 빔 검을 쓰는 동안 총을 왼손으로 옮긴 정도 0..1 */
+  stow: number;
 }
 
-function loadModel(id: WeaponId, model: Model): void {
+function loadModel(id: GunId, model: Model): void {
   const url = `${import.meta.env.BASE_URL}models/weapons/${FILES[id]}.glb`;
   new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url).then((gltf) => {
     gltf.scene.traverse((o) => {
@@ -59,12 +62,12 @@ function loadModel(id: WeaponId, model: Model): void {
 
 export function createMount(mech: THREE.Object3D) {
   const group = new THREE.Group();
-  const models = Object.fromEntries((Object.keys(FILES) as WeaponId[]).map((id) => {
+  const models = Object.fromEntries((Object.keys(FILES) as GunId[]).map((id) => {
     const model: Model = { root: new THREE.Group(), muzzles: [], spin: null };
     group.add(model.root);
     loadModel(id, model);
     return [id, model];
-  })) as Record<WeaponId, Model>;
+  })) as Record<GunId, Model>;
 
   const find = (name: string) => mech.getObjectByName(name) ?? null;
   let skeleton: THREE.Skeleton | null = null;
@@ -88,6 +91,7 @@ export function createMount(mech: THREE.Object3D) {
     return b ? { node: s ?? b, bone: b, unbind: unbindOf(b) } : null;
   }
   const hand = anchor('SOCKET_HandR', 'hand_R');
+  const leftHand = anchor('SOCKET_HandL', 'hand_L');
   const finger = find('SOCKET_HandR') ? null : find('fing1_R');
   const shoulder = anchor('SOCKET_ShoulderL', 'pauldron_L');
   const hasShoulderSocket = !!find('SOCKET_ShoulderL');
@@ -106,7 +110,7 @@ export function createMount(mech: THREE.Object3D) {
   let twist = 0;
   let weight = 0;
   let spinSpeed = 0;
-  let held: WeaponId = 'rifle';
+  let held: GunId = 'rifle';
 
   const body = new THREE.Quaternion();
   const q = new THREE.Quaternion();
@@ -190,17 +194,20 @@ export function createMount(mech: THREE.Object3D) {
   }
 
   let frameDt = 0;
+  const keepAt = new THREE.Vector3();
+  const keepQ = new THREE.Quaternion();
   const fallbackHand = new THREE.Vector3(-1.6, 3.6, 0.3);
   const fallbackShoulder = new THREE.Vector3(1.7, 7.3, -0.1);
 
   return {
     group,
-    /** 애니메이션이 적용된 뒤에 호출한다 */
-    update(dt: number, aim: AimState): void {
+    /** 애니메이션이 적용된 뒤에 호출한다. overlay는 총을 놓기 전에 몸에 덧씌울 동작이다 */
+    update(dt: number, aim: AimState, overlay?: () => void): void {
       frameDt = dt;
       weight += ((aim.engaged ? 1 : 0) - weight) * damp(14, dt);
-      if (aim.weapon !== 'missile') held = aim.weapon;
+      if (aim.weapon && aim.weapon !== 'missile') held = aim.weapon;
       aimArm(aim);
+      overlay?.();
 
       const firingMissile = aim.weapon === 'missile';
       for (const id of ['rifle', 'cannon'] as const) {
@@ -210,6 +217,13 @@ export function createMount(mech: THREE.Object3D) {
         place(model, hand, null, aim, weight, fallbackHand);
         // 손 뼈만 있으면 손바닥 쪽으로 옮긴다
         if (finger && hand) model.root.position.lerp(finger.getWorldPosition(a), 0.6);
+        if (aim.stow > 0.001 && leftHand) {
+          keepAt.copy(model.root.position);
+          keepQ.copy(model.root.quaternion);
+          place(model, leftHand, null, aim, 0, fallbackHand);
+          model.root.position.lerp(keepAt, 1 - aim.stow);
+          model.root.quaternion.slerp(keepQ, 1 - aim.stow);
+        }
         const active = id === aim.weapon;
         model.root.scale.setScalar(active ? 0.5 + 0.5 * aim.drawn : 1);
         if (active && aim.kick > 0.001) {
@@ -225,13 +239,13 @@ export function createMount(mech: THREE.Object3D) {
       group.updateMatrixWorld(true);
     },
     /** 총구의 월드 위치. 포드는 index로 발사관을 고른다 */
-    muzzle(id: WeaponId, index: number, out: THREE.Vector3): THREE.Vector3 {
+    muzzle(id: GunId, index: number, out: THREE.Vector3): THREE.Vector3 {
       const model = models[id];
       const node = model.muzzles[index % Math.max(1, model.muzzles.length)];
       return out.setFromMatrixPosition((node ?? model.root).matrixWorld);
     },
     /** 무기가 바라보는 방향 */
-    forward(id: WeaponId, out: THREE.Vector3): THREE.Vector3 {
+    forward(id: GunId, out: THREE.Vector3): THREE.Vector3 {
       return out.set(0, 0, 1).applyQuaternion(models[id].root.quaternion);
     },
     /** 조준 자세가 얼마나 올라왔는지 0..1 */

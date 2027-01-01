@@ -18,8 +18,10 @@ export interface HudView {
   /** 조준점 벌어짐 0..1 */
   bloom: number;
   aiming: boolean;
+  /** 빔 검으로 달려들 수 있는 적이 있다 */
+  near: boolean;
   /** 잠금 또는 최근에 맞힌 표적의 화면 위치(px) */
-  marker: { x: number; y: number; locked: boolean; health: number | null } | null;
+  marker: { x: number; y: number; locked: string | null; health: number | null } | null;
 }
 
 interface Actions {
@@ -46,13 +48,15 @@ export function createWeaponHud(root: HTMLElement, actions: Actions) {
     button.addEventListener('click', () => actions.select(i));
     return { button, value, fill };
   });
-  const hint = h('div', 'wp-hint', h('kbd', '', 'R'), ' 교체');
+  const hint = h('div', 'wp-hint', h('kbd', '', 'R'), ' 교체  ', h('kbd', '', 'T'), ' 빔 검');
   const panel = h('div', 'wp-panel', ...slots.map((s) => s.button), hint);
 
   const el = h('div', 'wp-root', cross, hit, marker, panel);
 
   // 터치 기기용 버튼. 발사 버튼을 누른 채 끌면 시점도 돌아간다
   const touch = { fire: false, aim: false };
+  /** 고른 무기에 맞춰 터치 버튼의 글자와 동작을 바꾼다 */
+  let adapt = (_blade: boolean): void => {};
   if (isTouchDevice()) {
     const button = (className: string, label: string) => {
       const b = h('button', `wp-button ${className}`, label);
@@ -86,10 +90,26 @@ export function createWeaponHud(root: HTMLElement, actions: Actions) {
     };
     fire.addEventListener('pointerup', release);
     fire.addEventListener('pointercancel', release);
-    aim.addEventListener('click', () => {
-      touch.aim = !touch.aim;
-      aim.classList.toggle('on', touch.aim);
+    // 조준은 눌러서 켜고 끄지만, 막기는 누르고 있는 동안만 한다
+    let blade = false;
+    const setAim = (on: boolean) => {
+      touch.aim = on;
+      aim.classList.toggle('on', on);
+    };
+    aim.addEventListener('pointerdown', (e) => {
+      if (!blade) return;
+      aim.setPointerCapture(e.pointerId);
+      setAim(true);
     });
+    for (const type of ['pointerup', 'pointercancel'] as const) aim.addEventListener(type, () => { if (blade) setAim(false); });
+    aim.addEventListener('click', () => { if (!blade) setAim(!touch.aim); });
+    adapt = (next) => {
+      if (next === blade) return;
+      blade = next;
+      setAim(false);
+      setText(fire, blade ? '베기' : '발사');
+      setText(aim, blade ? '막기' : '조준');
+    };
     swap.addEventListener('click', () => actions.cycle());
     const buttons = h('div', 'wp-touch', aim, swap, fire);
     buttons.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -111,7 +131,10 @@ export function createWeaponHud(root: HTMLElement, actions: Actions) {
     },
     update(dt: number, view: HudView): void {
       el.hidden = false;
+      adapt(view.weapon === 'saber');
       cross.dataset.weapon = view.weapon;
+      cross.classList.toggle('near', view.near);
+      cross.classList.toggle('guard', view.weapon === 'saber' && view.aiming);
       cross.style.setProperty('--gap', `${(view.aiming ? 6 : 10) + view.bloom * 12}px`);
       hitTimer = Math.max(0, hitTimer - dt);
       hit.classList.toggle('on', hitTimer > 0);
@@ -129,8 +152,9 @@ export function createWeaponHud(root: HTMLElement, actions: Actions) {
       marker.hidden = !m;
       if (m) {
         marker.style.transform = `translate(${m.x}px, ${m.y}px)`;
-        marker.classList.toggle('locked', m.locked);
+        marker.classList.toggle('locked', !!m.locked);
         lockLabel.hidden = !m.locked;
+        if (m.locked) setText(lockLabel, m.locked);
         hpBar.hidden = m.health === null;
         if (m.health !== null) hp.style.transform = `scaleX(${m.health.toFixed(3)})`;
       }

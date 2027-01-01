@@ -26,6 +26,24 @@
 .wp-cross[data-weapon='missile'] i:nth-child(3) { left: auto; bottom: auto; right: var(--gap); top: var(--gap); border-width: 0 0 2px 2px; }
 .wp-cross[data-weapon='missile'] i:nth-child(4) { right: auto; bottom: auto; left: var(--gap); top: var(--gap); border-width: 0 2px 2px 0; }
 
+/* 빔 검: 좌우 활 모양. 달려들 적이 있으면 조여들며 색이 바뀌고, 막는 중에는 방패처럼 위아래를 잇는다 */
+.wp-cross[data-weapon='saber'] i { background: none; box-shadow: none; filter: drop-shadow(0 0 1px #000); transition: transform 0.12s; }
+.wp-cross[data-weapon='saber'] i:nth-child(1), .wp-cross[data-weapon='saber'] i:nth-child(2) {
+  top: -17px;
+  bottom: auto;
+  width: 11px;
+  height: 34px;
+  border: 0 solid var(--text);
+  border-radius: 50%;
+}
+.wp-cross[data-weapon='saber'] i:nth-child(1) { left: -27px; border-left-width: 2px; }
+.wp-cross[data-weapon='saber'] i:nth-child(2) { left: 16px; border-right-width: 2px; }
+.wp-cross[data-weapon='saber'] i:nth-child(3), .wp-cross[data-weapon='saber'] i:nth-child(4) { display: none; }
+.wp-cross[data-weapon='saber'].near i { border-color: var(--warn); }
+.wp-cross[data-weapon='saber'].near i:nth-child(1) { transform: translateX(6px); }
+.wp-cross[data-weapon='saber'].near i:nth-child(2) { transform: translateX(-6px); }
+.wp-cross[data-weapon='saber'].guard i { border-color: var(--accent); border-top-width: 2px; border-bottom-width: 2px; }
+
 /* 명중 표시 */
 .wp-hit { position: absolute; left: 50%; top: 50%; opacity: 0; }
 .wp-hit.on { opacity: 1; }

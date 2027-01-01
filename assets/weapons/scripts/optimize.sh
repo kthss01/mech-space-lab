@@ -4,7 +4,9 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
 mkdir -p "$root/public/models/weapons"
-for name in rifle cannon pod; do
+# 이름을 주면 그것만 처리한다: optimize.sh saber
+[ $# -gt 0 ] || set -- rifle cannon pod saber
+for name in "$@"; do
   npx --yes @gltf-transform/cli@4.5.1 optimize "$root/assets/weapons/glb/$name.glb" "$root/public/models/weapons/$name.glb" \
     --compress meshopt --texture-compress false \
     --join false --flatten false --instance false --simplify false --palette false --prune false --weld true

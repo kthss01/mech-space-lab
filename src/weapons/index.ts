@@ -8,9 +8,10 @@ import { createDrones } from './drones';
 import { createEffects } from './effects';
 import { createWeaponHud, type SlotView } from './hud';
 import { createMount } from './mount';
-import { WEAPONS, type WeaponId, type WeaponSpec } from './specs';
+import { createSaber, type SaberFrame } from './saber';
+import { GUNS, SABER_SLOT, WEAPONS, type GunId, type WeaponSpec } from './specs';
 
-const SHOT_SOUND: Record<WeaponId, SoundName> = { rifle: 'beam', cannon: 'cannon', missile: 'missile' };
+const SHOT_SOUND: Record<GunId, SoundName> = { rifle: 'beam', cannon: 'cannon', missile: 'missile' };
 
 interface Deps {
   mech: MechController;
@@ -52,6 +53,16 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
     hud.hit();
   }, shakeFrom);
   const drones = createDrones(effects, shakeFrom);
+  const saber = createSaber({
+    effects,
+    shake: (amount) => { trauma = Math.min(1, trauma + amount); },
+    hit(target) {
+      lastHit = target;
+      lastHitAge = 0;
+      hud.hit();
+    },
+  });
+  saber.setVehicle(mech, MECH_HEIGHT);
   // 메카마다 뼈와 소켓이 달라 장착 정보를 따로 둔다
   const mounts = new Map<MechController, ReturnType<typeof createMount>>();
   const mountFor = (m: MechController) => {
@@ -63,9 +74,11 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
   const group = new THREE.Group();
   group.name = 'Weapons';
   // 메카에 붙는 무기만 메카를 따라 숨긴다
-  group.add(mount.group, effects.group, ballistics.missiles, drones.group);
+  group.add(mount.group, saber.object, effects.group, ballistics.missiles, drones.group);
 
   let current = 0;
+  /** 빔 검을 넣으면 돌아갈 총 */
+  let previous = 0;
   let drawn = 1;
   let cooldown = 0;
   let kick = 0;
@@ -74,16 +87,19 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
   let tube = 0;
   let time = 0;
   let world: World | null = null;
-  const magazines: Magazine[] = WEAPONS.map((w) => ({ heat: 0, ammo: w.mag?.size ?? 0, overheated: false, reload: 0, rest: 0 }));
+  const magazines: Magazine[] = GUNS.map((w) => ({ heat: 0, ammo: w.mag?.size ?? 0, overheated: false, reload: 0, rest: 0 }));
 
   function select(index: number): void {
     if (index === current) return;
+    if (current !== SABER_SLOT) previous = current;
     current = index;
-    play('weaponSwitch');
+    // 검은 꺼내고 넣는 소리가 따로 있다
+    if (index !== SABER_SLOT) play('weaponSwitch');
     drawn = 0;
     cooldown = 0.22;
   }
   const cycle = () => select((current + 1) % WEAPONS.length);
+  const toggleSaber = () => select(current === SABER_SLOT ? previous : SABER_SLOT);
   const hud = createWeaponHud(uiRoot, { select, cycle, addLook: (x, y) => input.addLook(x, y) });
 
   const aimPoint = new THREE.Vector3();
@@ -99,6 +115,7 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
   const targets: Damageable[] = [];
   let hostiles: readonly Damageable[] = [];
   let practice = true;
+  const frame = { wanted: false, fire: false, aim: false, camera, targets } as unknown as SaberFrame;
 
   /** 화면 중앙이 가리키는 지점 */
   function findAimPoint(w: World): void {
@@ -183,7 +200,7 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
   }
 
   function cool(dt: number): void {
-    WEAPONS.forEach((spec, i) => {
+    GUNS.forEach((spec, i) => {
       const mag = magazines[i];
       mag.rest += dt;
       if (spec.heat) {
@@ -201,7 +218,7 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
   }
 
   function slots(): SlotView[] {
-    return WEAPONS.map((spec, i) => {
+    const views = GUNS.map((spec, i): SlotView => {
       const mag = magazines[i];
       if (spec.heat) {
         return { label: mag.overheated ? '과열' : `열 ${Math.round(mag.heat * 100)}%`, fill: mag.heat, blocked: mag.overheated };
@@ -211,6 +228,8 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
         ? { label: '재장전', fill: 1 - mag.reload / reload, blocked: true }
         : { label: `${mag.ammo} / ${size}`, fill: mag.ammo / size, blocked: false };
     });
+    views.push({ label: saber.broken ? '막기 불가' : `막기 ${Math.round(saber.energy * 100)}%`, fill: saber.energy, blocked: saber.broken });
+    return views;
   }
 
   function marker(lock: Damageable | null) {
@@ -220,7 +239,7 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
     return {
       x: (projected.x * 0.5 + 0.5) * innerWidth,
       y: (-projected.y * 0.5 + 0.5) * innerHeight,
-      locked: !!lock,
+      locked: lock ? (current === SABER_SLOT ? '돌진' : '록온') : null,
       health: hp === undefined ? null : Math.max(0, hp) / maxHp,
     };
   }
@@ -230,6 +249,7 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
     next.scene.add(group);
     effects.reset();
     ballistics.reset();
+    saber.reset();
     lastHit = null;
     trauma = 0;
     // 표적은 조종을 시작할 때 띄운다. 대기권 진입 중에는 기체가 상공에 있다
@@ -252,11 +272,14 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
       practice = on;
       if (!on) drones.group.visible = false;
     },
-    /** 근접 무기로 막고 있으면 받을 피해를 줄인다. 근접 무기 세션이 채운다 */
-    guard: (_from: THREE.Vector3, _melee: boolean): number => 1,
+    /** 빔 검으로 막고 있으면 받을 피해를 줄인다. 0이면 튕겨 냈다 */
+    guard: saber.guard,
+    /** 콘솔·테스트용: 빔 검의 상태를 읽는다 */
+    saber,
     /** 조종하는 메카가 바뀌면 무기를 옮겨 단다 */
     setVehicle(vehicle: Vehicle): void {
       if (mech === vehicle) return;
+      saber.setVehicle(vehicle, vehicle.spec.height);
       group.remove(mount.group);
       mech = vehicle;
       centerY = vehicle.spec.height / 2;
@@ -276,11 +299,12 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
       mount.group.visible = mech.object.parent === w.scene && mech.object.visible;
 
       if (armed && state.pressed.switchWeapon) cycle();
-      const spec = WEAPONS[current];
-      const mag = magazines[current];
+      if (armed && state.pressed.saber) toggleSaber();
+      const blade = current === SABER_SLOT;
+      const gun = blade ? null : GUNS[current];
       const trigger = armed && (state.fire || hud.touch.fire || debug.fire);
       const aiming = armed && (state.aim || hud.touch.aim || debug.aim);
-      engaged = trigger || aiming ? 0.9 : Math.max(0, engaged - dt);
+      engaged = gun && (trigger || aiming) ? 0.9 : Math.max(0, engaged - dt);
 
       if (armed && practice && !drones.group.visible) {
         drones.group.visible = true;
@@ -293,7 +317,7 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
       targets.push(...hostiles);
       if (drones.group.visible) drones.update(dt, mech.position);
 
-      zoom += ((aiming ? 1 : 0) - zoom) * damp(10, dt);
+      zoom += ((aiming && gun ? 1 : 0) - zoom) * damp(10, dt);
       const magnify = 1 + zoom * 0.45;
       if (Math.abs(camera.zoom - magnify) > 0.001) {
         camera.zoom = magnify;
@@ -303,31 +327,39 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
       if (engaged > 0) findAimPoint(w);
       drawn = Math.min(1, drawn + dt * 5);
       kick *= Math.exp(-14 * dt);
+      effects.streaks.begin();
+      frame.wanted = armed && blade;
+      frame.fire = trigger;
+      frame.aim = aiming;
+      frame.world = w;
+      saber.object.visible = mount.group.visible;
       if (mount.group.visible) {
+        saber.restore();
+        saber.update(dt, frame);
         mount.update(dt, {
-          point: aimPoint, engaged: engaged > 0, weapon: spec.id,
-          grounded: mech.state.mode === 'ground', kick, drawn,
-        });
+          point: aimPoint, engaged: engaged > 0, weapon: gun?.id ?? null,
+          grounded: mech.state.mode === 'ground', kick, drawn, stow: saber.stowGun,
+        }, () => saber.place(dt, frame));
       }
 
-      const lock = armed && spec.id === 'missile' ? findLock() : null;
+      const lock = !armed ? null : blade ? saber.lock(frame) : gun!.id === 'missile' ? findLock() : null;
       cool(dt);
       cooldown -= dt;
       // 팔이 어느 정도 올라온 뒤에 쏜다
-      if (trigger && mount.raised > 0.6 && cooldown <= 0) {
+      if (gun && trigger && mount.raised > 0.6 && cooldown <= 0) {
+        const mag = magazines[current];
         if (!mag.overheated && !mag.reload) {
-          fire(spec, mag, lock);
-          cooldown = Math.max(cooldown + spec.interval, spec.interval * 0.5);
+          fire(gun, mag, lock);
+          cooldown = Math.max(cooldown + gun.interval, gun.interval * 0.5);
         }
       } else if (cooldown < 0) cooldown = 0;
 
-      effects.streaks.begin();
       ballistics.update(dt, w, targets);
       effects.streaks.end();
       effects.update(dt, w.gravity);
 
       if (armed) {
-        hud.update(dt, { weapon: spec.id, slots: slots(), bloom: kick, aiming, marker: marker(lock) });
+        hud.update(dt, { weapon: WEAPONS[current].id, slots: slots(), bloom: kick, aiming, near: blade && !!lock, marker: marker(lock) });
       } else {
         hud.hide();
       }
