@@ -5,7 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createAudio } from './audio';
 import { Input } from './core/input';
-import type { Destination, HudMarker, InputState, LaunchDeck, Vehicle, World } from './core/types';
+import type { Destination, HudMarker, InputState, LandingId, LaunchDeck, Vehicle, World } from './core/types';
 import { compileBakes } from './world/build';
 import { createTravel, groundSpawn, orbitSpawn } from './game/travel';
 import { createCameraRig } from './mech';
@@ -21,6 +21,8 @@ import { createWeapons } from './weapons';
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const uiRoot = document.querySelector<HTMLElement>('#ui')!;
 const ui = createUi(uiRoot);
+
+const ARRIVALS: Record<LandingId, string> = { base: '아르고 기지', carrier: '전함 해태', rocky: '카르곤 착륙', desert: '사하르 착륙' };
 
 async function start(): Promise<void> {
   const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
@@ -73,13 +75,13 @@ async function start(): Promise<void> {
   const burstInput = (s: InputState): InputState => ({ ...s, move: { x: 0, y: 1 }, boost: true, brake: false });
 
   ui.setLoading(0.8, '우주 생성 중');
-  const first = params.get('world');
-  await trip.ready(first === 'rocky' || first === 'desert' || first === 'base' ? first : 'space');
+  const asked = params.get('world');
+  const first = (['rocky', 'desert', 'base', 'carrier'] as const).find((id) => id === asked) ?? 'space';
+  await trip.ready(first);
   // 걸어서 시작할 때는 월드에 들어가기 직전에 조종 대상을 조종사로 바꾼다
   const onFootSpawn = (w: World) => { crew.goOnFoot(); return footSpawn(w); };
-  if ((first === 'rocky' || first === 'desert' || first === 'base') && params.has('foot')) trip.open(first, onFootSpawn);
-  else if (first === 'rocky' || first === 'desert' || first === 'base') trip.open(first, params.has('ground') ? groundSpawn : null);
-  else trip.open('space');
+  if (first === 'space') trip.open(first);
+  else trip.open(first, params.has('foot') ? onFootSpawn : params.has('ground') ? groundSpawn : null);
 
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.5, 1);
@@ -164,7 +166,7 @@ async function start(): Promise<void> {
     }
     filming = crew.busy || !!deck;
     const actor = crew.actor;
-    cutAway(rig.camera, world.id === 'base' && !filming && !travelling ? crew.vehicle : null);
+    cutAway(rig.camera, world.launch && !filming && !travelling ? crew.vehicle : null);
     trip.after(dt);
     world.update(dt, actor.position, rig.camera);
     // 메카를 직접 조종할 때만 무기를 쓴다. 비행선과 조종사는 무기가 없다
@@ -185,7 +187,7 @@ async function start(): Promise<void> {
     let prompt: string | null = trip.prompt;
     if (!travelling && !filming) {
       if (world.kind === 'space' && nearest && landable) {
-        prompt = `F — ${nearest.name} ${nearest.surface === 'base' ? '도킹' : '착륙'}`;
+        prompt = `F — ${nearest.name} ${nearest.kind === 'station' ? '도킹' : '착륙'}`;
         if (state.pressed.interact) void travel(nearest.surface!, null, `${nearest.name} 진입`);
       } else if (crew.vehicle && world.launch?.ready(crew.vehicle)) {
         prompt = 'F — 사출';
@@ -233,7 +235,7 @@ async function start(): Promise<void> {
     trip.expect('base');
     const { place, onFoot } = await ui.waitForStart();
     input.lock();
-    if (place !== 'space') await travel(place, onFoot ? onFootSpawn : groundSpawn, place === 'base' ? '아르고 기지' : place === 'rocky' ? '카르곤 착륙' : '사하르 착륙');
+    if (place !== 'space') await travel(place, onFoot ? onFootSpawn : groundSpawn, ARRIVALS[place]);
     started = true;
   }
 }

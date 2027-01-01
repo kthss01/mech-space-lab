@@ -34,6 +34,7 @@ export function createLoadingScreen() {
 
 const ON_FOOT: [StartChoice, string][] = [
   [{ place: 'base', onFoot: true }, '우주 기지'],
+  [{ place: 'carrier', onFoot: true }, '우주전함'],
   [{ place: 'rocky', onFoot: true }, '카르곤'],
   [{ place: 'desert', onFoot: true }, '사하르'],
 ];

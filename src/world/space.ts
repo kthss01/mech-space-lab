@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createCarrierExterior } from '../carrier/exterior';
 import type { Destination, World } from '../core/types';
 import { createAsteroidBelt, type Sphere } from './asteroids';
 import { cachedBake } from './bakeCache';
@@ -7,6 +8,9 @@ import { createSkyDome, createStars, createSunLight, Disposer } from './common';
 import { GLSL_KEEP_LOOPS, GLSL_NOISE, rng } from './noise';
 import { createPlanet, createRing, renderCube } from './planet';
 import { createStation } from './station';
+
+/** 전함 해태의 뱃머리 방향. 시작 지점에서 옆모습이 보인다 */
+const CARRIER_YAW = 1.1;
 
 /** 우주의 태양 방향: 스폰 시점의 왼쪽 뒤 */
 export const SPACE_SUN = new THREE.Vector3(0.74, 0.36, -0.42).normalize();
@@ -98,8 +102,13 @@ export function* buildSpaceWorld(renderer: THREE.WebGLRenderer): Generator<void,
       // position은 생성 뒤 격납고 입구로 옮긴다
       position: new THREE.Vector3(250, 20, 620), radius: 50, surface: 'base', landingRange: 130, color: 0x6fd8ff,
     },
+    {
+      id: 'carrier', name: '전함 해태', description: '메카 네 대를 싣고 순항하는 강습 전함', kind: 'station',
+      // position은 생성 뒤 사출구 앞으로 옮긴다
+      position: new THREE.Vector3(-620, 60, 900), radius: 40, surface: 'carrier', landingRange: 130, exitYaw: CARRIER_YAW, color: 0xff9a5a,
+    },
   ];
-  const [kargon, sahar, luma, argo] = destinations;
+  const [kargon, sahar, luma, argo, haetae] = destinations;
 
   const bodies: [Destination, 'rocky' | 'desert' | 'moon', THREE.Color | null][] = [
     [kargon, 'rocky', new THREE.Color(0.22, 0.48, 0.95)],
@@ -122,9 +131,14 @@ export function* buildSpaceWorld(renderer: THREE.WebGLRenderer): Generator<void,
   // 거리 표시와 도킹 판정은 격납고 입구를 기준으로 한다
   argo.position.copy(station.entrance);
 
+  const carrier = createCarrierExterior(disposer, haetae.position, CARRIER_YAW);
+  scene.add(carrier.object);
+  haetae.position.copy(carrier.entrance);
+
   const colliders: Sphere[] = [
     ...[kargon, sahar, luma].map((d) => ({ center: d.position, radius: d.radius })),
     ...station.colliders,
+    ...carrier.colliders,
     ...createAsteroidBelt(disposer, scene),
   ];
 
@@ -153,6 +167,7 @@ export function* buildSpaceWorld(renderer: THREE.WebGLRenderer): Generator<void,
       time += dt;
       sun.follow(focus);
       station.update(time);
+      carrier.update(time);
     },
     dispose() {
       sun.light.dispose();

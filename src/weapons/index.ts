@@ -261,7 +261,7 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
       const w = world!;
       time += dt;
       lastHitAge += dt;
-      const armed = active && w.id !== 'base' && mech.object.parent === w.scene && mech.object.visible;
+      const armed = active && !w.launch && mech.object.parent === w.scene && mech.object.visible;
       mount.group.visible = mech.object.parent === w.scene && mech.object.visible;
 
       if (armed && state.pressed.switchWeapon) cycle();

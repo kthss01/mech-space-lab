@@ -32,7 +32,9 @@ export function orbitSpawn(from: WorldId): (w: World) => SpawnPoint {
   return (w) => {
     const d = w.destinations.find((x) => x.surface === from);
     if (!d) return w.spawn;
-    const out = w.spawn.position.clone().sub(d.position).setY(0).normalize();
+    const out = d.exitYaw === undefined
+      ? w.spawn.position.clone().sub(d.position).setY(0).normalize()
+      : new THREE.Vector3(Math.sin(d.exitYaw), 0, Math.cos(d.exitYaw));
     return {
       position: d.position.clone().addScaledVector(out, d.radius + (d.landingRange ?? 200) * 1.6),
       yaw: Math.atan2(out.x, out.z),
@@ -486,7 +488,7 @@ export function createTravel({ renderer, rig, ui, actor, extras, onWorld }: Deps
       if (world?.kind === 'space' && !spawn && (id === 'rocky' || id === 'desert')) return begin('entry', id, null);
       if ((world?.id === 'rocky' || world?.id === 'desert') && id === 'space') return begin('exit', world.id, spawn);
       busy = true;
-      if (id === 'base') play('dock');
+      if (id === 'base' || id === 'carrier') play('dock');
       await ui.fade('out', label);
       await ready(id);
       open(id, spawn);

@@ -4,11 +4,11 @@ import type * as THREE from 'three';
  * 모듈 사이의 공통 계약.
  * 단위: 1 = 1m, Y가 위, 메카의 정면은 로컬 +Z, 메카 원점은 두 발 사이 바닥이다.
  */
-export type WorldId = 'space' | 'rocky' | 'desert' | 'base';
+export type WorldId = 'space' | 'rocky' | 'desert' | 'base' | 'carrier';
 /** 행성 지표 */
 export type SurfaceId = 'rocky' | 'desert';
-/** 우주에서 들어갈 수 있는 장소. base는 우주 기지 내부 격납고다 */
-export type LandingId = SurfaceId | 'base';
+/** 우주에서 들어갈 수 있는 장소. base는 우주 기지, carrier는 우주전함의 내부 격납고다 */
+export type LandingId = SurfaceId | 'base' | 'carrier';
 export type ControlMode = 'ground' | 'air' | 'space';
 
 export const MECH_HEIGHT = 8;
@@ -68,6 +68,8 @@ export interface Destination {
   surface?: LandingId;
   /** 표면에서 이 거리 안이면 착륙할 수 있다 */
   landingRange?: number;
+  /** 사출되어 나올 때의 방향(Y축 회전). 없으면 천체를 등지는 방향 */
+  exitYaw?: number;
   color: number;
 }
 
@@ -112,6 +114,7 @@ export interface World {
   readonly targets?: readonly Damageable[];
   /** 주차된 탑승물의 자리. 조종사가 걸어가서 탈 수 있다 */
   readonly parking?: readonly ParkingSpot[];
+  /** 사출기. 이것이 있는 월드는 격납고이며 무기를 쓸 수 없다 */
   readonly launch?: LaunchDeck;
   /** 환경맵을 굽는 위치. 없으면 spawn */
   readonly environmentAt?: THREE.Vector3;
