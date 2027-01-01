@@ -515,9 +515,8 @@ export function createLaunchDeck(disposer: Disposer, scene: THREE.Scene, mat: Ma
     exitSpeed: ACCEL * (T.outside - T.launch),
     ready(candidate) {
       if (vehicle && !done) return false;
-      const size = candidate.spec?.radius ?? MECH_RADIUS;
-      const grounded = candidate.state.grounded || (candidate.state.altitude ?? Infinity) < 1.5;
-      return grounded && Math.hypot(candidate.position.x - LAUNCH_PAD.position.x, candidate.position.z - PZ) < 10 + size * 2;
+      // 격납고 어디서든 사출할 수 있다. 멀면 발판에 선 장면부터 시작한다
+      return !!candidate.spec;
     },
     start(next, view) {
       reset();
@@ -532,6 +531,10 @@ export function createLaunchDeck(disposer: Disposer, scene: THREE.Scene, mat: Ma
       radius = next.spec?.radius ?? MECH_RADIUS;
       from.copy(next.position);
       fromQuat.copy(next.object.quaternion);
+      if (Math.hypot(from.x - LAUNCH_PAD.position.x, from.z - PZ) > 10 + radius * 2) {
+        from.copy(LAUNCH_PAD.position).y = SHUTTLE_TOP;
+        fromQuat.copy(forward);
+      }
       sockets = [];
       next.object.traverse((o) => {
         if (o.name.startsWith(THRUSTER_PREFIX) && !o.parent?.name.startsWith(THRUSTER_PREFIX)) sockets.push(o);

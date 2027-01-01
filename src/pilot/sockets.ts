@@ -8,11 +8,16 @@ export interface BoardingPoints {
   seat: THREE.Vector3;
   /** 좌석이 바라보는 수평 방향 */
   facing: THREE.Vector3;
+  /** 걸어서 타는 기체의 계단 맨 위. 계단이 없으면 null */
+  stairs: THREE.Vector3 | null;
   /** 모델에 좌석 소켓이 있는지 */
   hasSeat: boolean;
 }
 
-export const createPoints = (): BoardingPoints => ({ board: new THREE.Vector3(), seat: new THREE.Vector3(), facing: new THREE.Vector3(), hasSeat: false });
+/** 비행선 밑 계단의 경첩 노드. 계단 맨 위에 있다 */
+const STAIRS_NODE = 'Ramp';
+
+export const createPoints = (): BoardingPoints => ({ board: new THREE.Vector3(), seat: new THREE.Vector3(), facing: new THREE.Vector3(), stairs: null, hasSeat: false });
 
 export const seatNode = (v: Vehicle) => v.object.getObjectByName(SEAT_SOCKET);
 
@@ -28,6 +33,8 @@ export function readPoints(v: Vehicle, world: World, out: BoardingPoints): Board
   const seat = seatNode(v);
   const board = object.getObjectByName(BOARD_SOCKET);
   out.hasSeat = !!seat;
+  const stairs = object.getObjectByName(STAIRS_NODE);
+  out.stairs = stairs ? stairs.getWorldPosition(out.stairs ?? new THREE.Vector3()) : null;
   if (seat) {
     seat.getWorldPosition(out.seat);
     out.facing.set(0, 0, 1).applyQuaternion(seat.getWorldQuaternion(quat));

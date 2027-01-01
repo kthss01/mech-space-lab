@@ -193,14 +193,23 @@ async function start(): Promise<void> {
         prompt = 'F — 사출';
         if (state.pressed.interact) {
           deck = world.launch;
-          deck.start(crew.vehicle, rig.camera);
+          const v = crew.vehicle;
+          if (!v.state.grounded) {
+            // 떠 있었다면 바닥에 내려선 자세로 시작한다
+            const y = world.groundHeight(v.position.x, v.position.z) ?? 0;
+            v.enterWorld(world, { position: v.position.clone().setY(y), yaw: crew.heading });
+            // 비행 자세에서 선 자세로 다 넘어갈 때까지 미리 돌린다
+            const rest = input.idle();
+            for (let i = 0; i < 30; i++) v.update(0.05, rest, rig.camera);
+          }
+          deck.start(v, rig.camera);
           filming = true;
           prompt = null;
         }
-      } else if (world.kind === 'surface') {
-        prompt = actor.state.mode === 'air' ? `F — ${world.id === 'base' ? '우주로 출발' : '궤도로 이탈'}` : null;
+      } else if (world.kind === 'surface' && !world.launch) {
+        prompt = actor.state.mode === 'air' ? 'F — 궤도로 이탈' : null;
         const leaving = (actor.state.altitude ?? 0) > world.exitAltitude;
-        if (leaving || (prompt && state.pressed.interact)) void travel('space', orbitSpawn(world.id), world.id === 'base' ? '기지 이탈' : '대기권 이탈');
+        if (leaving || (prompt && state.pressed.interact)) void travel('space', orbitSpawn(world.id), '대기권 이탈');
       }
     }
 

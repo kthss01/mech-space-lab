@@ -9,6 +9,10 @@ import { createPoints, readPoints, seatNode } from './sockets';
 const WALK_SPEED = 2.2;
 /** 좌석이 이보다 낮으면 줄 없이 바로 올라탄다(m) */
 const LIFT_MIN = 1.2;
+/** 계단을 오르내리는 기체의 연출 길이(초)와 속력(m/s) */
+const STAIR = { ready: 1.1, sit: 1.3, stand: 1.1, speed: 2.3, run: 4.2 };
+/** 계단을 다 오른 뒤 선체 안으로 더 들어가는 거리(m) */
+const STAIR_INSIDE = 1.6;
 /** 연출 단계의 길이(초) */
 const T = { ready: 0.3, enter: 0.8, close: 0.7, power: 1.6, open: 0.6, leave: 0.7 };
 /** Hang 자세에서 줄은 몸 앞 이만큼 떨어져 있다(m) */
@@ -40,6 +44,66 @@ export function createBoarding(pilot: Pilot) {
   let lifting = false;
   let powered = false;
 
+  const inside = new THREE.Vector3();
+  const aisle = new THREE.Vector3();
+  /** 계단으로 걸어서 타는 기체인지 */
+  let walkIn = false;
+  /** 계단을 오르는 구간의 길이(m) */
+  let slope = 0;
+
+  /** 계단 아래(0)에서 선체 안(1)까지 걸어간 지점 */
+  function climb(k: number): void {
+    const d = k * (slope + STAIR_INSIDE);
+    if (d < slope) at.lerpVectors(points.board, points.stairs!, d / slope);
+    else at.lerpVectors(points.stairs!, inside, (d - slope) / STAIR_INSIDE);
+  }
+
+  /** 계단 기체의 탑승·하차. 좌석까지의 통로는 화면을 끊어 조종석 안에서 이어 간다 */
+  function updateStairs(dt: number, seatYaw: number): void {
+    const inYaw = Math.atan2(points.stairs!.x - points.board.x, points.stairs!.z - points.board.z);
+    const pace = STAIR.speed / 1.55;
+    if (boarding) {
+      const up = Math.max(walkTime, STAIR.ready);
+      const enter = up + liftTime;
+      const close = enter + STAIR.sit;
+      const power = close + T.close;
+      shot = time < enter ? 'stairs' : time < power ? 'cabin' : 'rise';
+      if (time < up) {
+        const t = clamp01(time / Math.max(walkTime, 0.01));
+        at.lerpVectors(start, points.board, t);
+        at.y = world!.groundHeight(at.x, at.z) ?? points.board.y;
+        const far = Math.hypot(points.board.x - start.x, points.board.z - start.z) > 0.3;
+        const heading = far ? Math.atan2(points.board.x - start.x, points.board.z - start.z) : inYaw;
+        const moving = far && t < 1;
+        pilot.pose(dt, at, turn(turn(startYaw, heading, clamp01(t * 5)), inYaw, smooth(clamp01((t - 0.8) * 5))), moving ? 'Run' : 'Idle', moving ? STAIR.run / 5.05 : 1);
+      } else if (time < enter) {
+        climb((time - up) / liftTime);
+        pilot.pose(dt, at, inYaw, 'Walk', pace);
+      } else {
+        const t = (time - enter) / STAIR.sit;
+        at.lerpVectors(aisle, seated, smooth(clamp01(t / 0.75)));
+        pilot.pose(dt, at, seatYaw, t < 0.5 ? 'Walk' : 'Sit');
+        if (time > power) {
+          if (!powered) {
+            powered = true;
+            play('cockpitPower');
+          }
+          vehicle!.setPower?.(clamp01((time - power) / T.power));
+        }
+      }
+      return;
+    }
+    shot = time < STAIR.stand ? 'cabin' : 'stairs';
+    if (time < STAIR.stand) {
+      const t = time / STAIR.stand;
+      at.lerpVectors(seated, aisle, smooth(clamp01((t - 0.3) / 0.7)));
+      pilot.pose(dt, at, seatYaw, t < 0.4 ? 'Sit' : 'Idle');
+    } else {
+      climb(1 - clamp01((time - STAIR.stand) / liftTime));
+      pilot.pose(dt, at, inYaw + Math.PI, 'Walk', pace);
+    }
+  }
+
   /** 해치 앞에 섰을 때 발의 위치와 승강 팔이 나오는 지점을 갱신한다 */
   function refresh(): void {
     readPoints(vehicle!, world!, points);
@@ -48,6 +112,10 @@ export function createBoarding(pilot: Pilot) {
     lip.y -= 0.35;
     anchor.copy(points.seat);
     anchor.y += 1.9;
+    if (points.stairs) {
+      inside.subVectors(points.stairs, points.board).setY(0).normalize().multiplyScalar(STAIR_INSIDE).add(points.stairs);
+      aisle.copy(seated).addScaledVector(points.facing, -1.3);
+    }
   }
 
   /** 바닥(0)에서 해치 앞(1)까지. 위로 먼저 오른 뒤 안쪽으로 당겨져 다리와 부딪히지 않는다 */
@@ -71,7 +139,14 @@ export function createBoarding(pilot: Pilot) {
     liftTime = lifted ? THREE.MathUtils.clamp(rise * (isBoarding ? 0.3 : 0.22), 0.8, 2.2) : 0.5;
     walkTime = isBoarding ? Math.min(Math.hypot(points.board.x - start.x, points.board.z - start.z) / WALK_SPEED, 0.9) : 0;
     shot = isBoarding ? 'ride' : 'cockpit';
-    cable.object.visible = lifted;
+    walkIn = !!points.stairs;
+    if (walkIn) {
+      slope = points.stairs!.distanceTo(points.board);
+      liftTime = (slope + STAIR_INSIDE) / STAIR.speed;
+      walkTime = isBoarding ? Math.min(Math.hypot(points.board.x - start.x, points.board.z - start.z) / STAIR.run, 2.5) : 0;
+      shot = isBoarding ? 'stairs' : 'cabin';
+    }
+    cable.object.visible = lifted && !walkIn;
     w.scene.add(cable.object);
   }
 
@@ -85,7 +160,12 @@ export function createBoarding(pilot: Pilot) {
   function complete(): void {
     refresh();
     if (boarding) vehicle!.setPower?.(1);
-    else pilot.pose(0, points.board, Math.atan2(points.seat.x - points.board.x, points.seat.z - points.board.z), 'Idle');
+    else {
+      // 내린 뒤에는 기체 쪽을 돌아본다. 카메라가 뒤에 놓이므로 배 밑이나 다리 사이에 묻히지 않는다
+      const to = points.stairs ?? points.seat;
+      const yaw = Math.atan2(to.x - points.board.x, to.z - points.board.z);
+      pilot.pose(0, points.board, yaw, 'Idle');
+    }
     finish();
   }
 
@@ -158,6 +238,7 @@ export function createBoarding(pilot: Pilot) {
     /** 해치가 열려 있어야 하는지 */
     get hatchOpen(): boolean {
       if (!vehicle) return false;
+      if (walkIn && boarding) return time < Math.max(walkTime, STAIR.ready) + liftTime + 0.2;
       return !boarding || (time > walkTime * 0.4 && time < walkTime + T.ready + liftTime + T.enter);
     },
     board(v: Vehicle, w: World, camera: THREE.Camera): void {
@@ -175,13 +256,19 @@ export function createBoarding(pilot: Pilot) {
     update(dt: number, skip = false): boolean {
       if (!vehicle || !world) return false;
       time += dt;
-      const total = boarding ? walkTime + T.ready + liftTime + T.enter + T.close + T.power : T.open + T.leave + liftTime;
+      const total = walkIn
+        ? boarding ? Math.max(walkTime, STAIR.ready) + liftTime + STAIR.sit + T.close + T.power : STAIR.stand + liftTime
+        : boarding ? walkTime + T.ready + liftTime + T.enter + T.close + T.power : T.open + T.leave + liftTime;
       if (skip || time >= total) {
         complete();
         return true;
       }
       refresh();
       const seatYaw = Math.atan2(points.facing.x, points.facing.z);
+      if (walkIn) {
+        updateStairs(dt, seatYaw);
+        return false;
+      }
       // 줄을 탈 때는 기체를 마주 본다
       const inYaw = Math.atan2(points.seat.x - points.board.x, points.seat.z - points.board.z);
       const lifted = liftTime > 0.5;
