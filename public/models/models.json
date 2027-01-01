@@ -47,5 +47,12 @@
     "description": "메카를 타고 내리는 키 1.8m의 우주복 조종사입니다. 등에 생명유지장치를 멥니다.",
     "file": "pilot.glb",
     "renders": ["renders/pilot_quarter.webp", "renders/pilot_back.webp", "renders/pilot_bust.webp", "renders/pilot_run.webp"]
+  },
+  {
+    "id": "enemy-raider",
+    "name": "곰치 RT-2",
+    "description": "적 세력 '적조'의 주력기입니다. 높이 8m. 오른팔과 한 덩어리인 장총으로 멀리서 쏘고, 발 대신 분사구가 달린 역관절 다리로 거리를 벌립니다.",
+    "file": "enemies/raider.glb",
+    "renders": ["renders/enemy_raider_quarter.webp", "renders/enemy_raider_back.webp", "renders/enemy_raider_action.webp", "renders/enemy_raider_fly.webp"]
   }
 ]

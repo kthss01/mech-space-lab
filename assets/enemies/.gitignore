@@ -1,0 +1,4 @@
+# 압축 전 중간 결과물. scripts/optimize.sh로 public/models/enemies/에 만든다
+*/glb/
+*/textures/mech_ao.png
+*/textures/mech_emissive.png
