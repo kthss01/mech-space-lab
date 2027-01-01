@@ -94,8 +94,8 @@
   .wp-panel { bottom: 12em; }
 }
 
-/* 터치: 무기 창은 위 가운데, 버튼은 기존 버튼을 피해 둔다 */
-.touch .wp-panel { top: 176px; bottom: auto; font-size: 11px; }
+/* 터치: 무기 창은 위 가운데(세로 화면에서는 소리 조절 아래), 버튼은 기존 버튼을 피해 둔다 */
+.touch .wp-panel { top: 218px; bottom: auto; font-size: 11px; }
 .touch .wp-slot { width: 7em; }
 .touch .wp-hint { display: none; }
 .wp-touch {

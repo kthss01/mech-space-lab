@@ -209,7 +209,7 @@ export function createSaber({ effects, shake, hit }: Hooks) {
       projected.copy(t.position).project(frame.camera);
       if (projected.z > 1) continue;
       const off = Math.hypot(projected.x * frame.camera.aspect, projected.y);
-      if (off > (gap < 16 * size ? 1 : 0.38)) continue;
+      if (off > (gap < 30 ? 0.9 : 0.38)) continue;
       const s = off + gap / 250;
       if (s < score) {
         score = s;
@@ -327,7 +327,8 @@ export function createSaber({ effects, shake, hit }: Hooks) {
         line.end.copy(pB);
         line.closestPointToPoint(t.position, true, to);
         const d = to.distanceTo(t.position);
-        if (d > t.radius + 0.9 * size) continue;
+        // 노리고 달려든 적은 조금 빗나가도 맞은 것으로 친다
+        if (d > t.radius + (t === target ? 2.4 : 0.9) * size) continue;
         land(t, near.copy(t.position).lerp(to, d > 0 ? Math.min(1, (t.radius * 0.75) / d) : 0).clone());
       }
     }
@@ -453,7 +454,7 @@ export function createSaber({ effects, shake, hit }: Hooks) {
     if (phase === 'ready' || !grounded) return;
     // 지상에서는 발을 딛고 벤다. 적이 없으면 겨눈 쪽으로 짧게 내디딘다
     if (phase === 'cut' && !target) {
-      const lunge = (step === 2 ? 17 : 11) * size;
+      const lunge = (step === 2 ? 22 : 15) * size;
       mech.velocity.x = aim.x * lunge;
       mech.velocity.z = aim.z * lunge;
     } else if (!(dashing && (phase === 'windup' || phase === 'cut') && target?.alive)) {
