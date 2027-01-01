@@ -94,6 +94,7 @@ export class Input {
         help: this.justPressed.has('KeyH'),
         board: this.justPressed.has('KeyG'),
         switchWeapon: this.justPressed.has('KeyR'),
+        saber: this.justPressed.has('KeyT'),
       },
     };
     this.lookX = this.lookY = this.wheel = 0;

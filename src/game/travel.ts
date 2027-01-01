@@ -194,7 +194,7 @@ export function createTravel({ renderer, rig, ui, actor, extras, onWorld }: Deps
     guide.quaternion.setFromRotationMatrix(matrix.lookAt(position, look, UP));
     const input: InputState = {
       move: { x: 0, y: thrust }, look: { x: 0, y: 0 }, zoom: 0, vertical: 0, roll: 0, boost, brake: false, fire: false, aim: false,
-      pressed: { jump: false, interact: false, toggleFlight: false, help: false, board: false, switchWeapon: false },
+      pressed: { jump: false, interact: false, toggleFlight: false, help: false, board: false, switchWeapon: false, saber: false },
     };
     a.velocity.copy(speed);
     a.update(dt, input, guide);

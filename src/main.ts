@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createAudio } from './audio';
+import { createCombat } from './combat';
 import { Input } from './core/input';
 import type { Destination, HudMarker, InputState, LandingId, LaunchDeck, Vehicle, World } from './core/types';
 import { compileBakes } from './world/build';
@@ -51,8 +52,12 @@ async function start(): Promise<void> {
   const rig = createCameraRig();
   const weapons = createWeapons({ mech, camera: rig.camera, uiRoot, input });
 
+  const combat = createCombat();
+  combat.guard = weapons.guard;
+  weapons.setHostiles(combat.enemies);
+
   const renderPass = new RenderPass(new THREE.Scene(), rig.camera);
-  const trip = createTravel({ renderer, rig, ui, actor: () => crew.actor, extras: () => [crew.actor.object, weapons.object], onWorld: (w) => { renderPass.scene = w.scene; w.scene.add(thrusterLight); crew.enter(w); burstOut(); } });
+  const trip = createTravel({ renderer, rig, ui, actor: () => crew.actor, extras: () => [crew.actor.object, weapons.object, combat.object], onWorld: (w) => { renderPass.scene = w.scene; w.scene.add(thrusterLight); crew.enter(w); burstOut(); } });
   const { travel } = trip;
 
   /** 진행 중인 사출 연출. 우주로 바뀔 때까지 기체와 카메라는 사출기가 움직인다 */
@@ -174,6 +179,7 @@ async function start(): Promise<void> {
     const riding = crew.vehicle;
     const control = !travelling && !filming;
     if (riding?.spec.kind === 'mech') weapons.setVehicle(riding);
+    combat.update(dt, { world, player: started && control && riding?.spec.kind === 'mech' ? riding : null });
     weapons.update(dt, state, world, started && control && riding?.spec.kind === 'mech');
     if (riding && riding !== heard) audio.setVehicle((heard = riding).spec);
     audio.update(dt, control && riding ? riding.state : null, rig.camera, world.id);
@@ -236,7 +242,7 @@ async function start(): Promise<void> {
   }
 
   // 플레이 테스트에서 상태를 읽고 위치를 옮기기 위한 창구
-  Object.assign(window, { __game: { mech, pilot, crew, rig, renderer, weapons, get actor() { return crew.actor; }, get world() { return trip.world; }, travel, trip } });
+  Object.assign(window, { __game: { mech, pilot, crew, rig, renderer, weapons, combat, get actor() { return crew.actor; }, get world() { return trip.world; }, travel, trip } });
 
   ui.setLoading(1, '준비 완료');
   renderer.setAnimationLoop(frame);

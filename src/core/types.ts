@@ -47,6 +47,8 @@ export interface InputState {
     board: boolean;
     /** 무기 교체(R) */
     switchWeapon: boolean;
+    /** 근접 무기를 꺼내거나 넣기(T) */
+    saber: boolean;
   };
 }
 
@@ -78,6 +80,9 @@ export interface Damageable {
   readonly position: THREE.Vector3;
   readonly radius: number;
   readonly alive: boolean;
+  /** 남은 체력과 최대 체력. 있으면 조준 표시에 막대로 나온다 */
+  readonly hp?: number;
+  readonly maxHp?: number;
   hit(damage: number, point: THREE.Vector3): void;
 }
 
@@ -145,6 +150,8 @@ export interface MechState {
   /** 부스터 잔량 0..1 */
   boostFuel: number;
   clip: MechClip;
+  /** 회피 기동 중. 이 동안에는 공격에 맞지 않는다 */
+  dodging?: boolean;
 }
 
 export interface MechController {
@@ -212,7 +219,7 @@ export interface CameraRig {
 export interface HudMarker {
   id: string;
   name: string;
-  kind: Destination['kind'] | 'vehicle';
+  kind: Destination['kind'] | 'vehicle' | 'enemy';
   color: number;
   /** 표면까지의 거리(m) */
   distance: number;

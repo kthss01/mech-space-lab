@@ -213,14 +213,16 @@ function createStreaks(capacity: number) {
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
-export function createEffects() {
+/** lit이 false면 조명을 장면에 넣지 않는다. 장면의 조명 개수는 늘 같아야 하므로 두 번째 묶음부터는 false로 만든다 */
+export function createEffects(lit = true) {
   const glow = createParticles(1400, true);
   const smoke = createParticles(900, false);
   const streaks = createStreaks(160);
   // 조명은 하나만 두고 재사용한다. 항상 켜 두어 셰이더가 다시 컴파일되지 않게 한다
   const light = new THREE.PointLight(0xffffff, 0, 70, 2);
   const group = new THREE.Group();
-  group.add(smoke.mesh, glow.mesh, streaks.mesh, light);
+  group.add(smoke.mesh, glow.mesh, streaks.mesh);
+  if (lit) group.add(light);
 
   const v = new THREE.Vector3();
   const p = new THREE.Vector3();

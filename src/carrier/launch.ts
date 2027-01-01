@@ -37,7 +37,7 @@ const DRIFT = 62;
 
 const IDLE: InputState = {
   move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, zoom: 0, vertical: 0, roll: 0, boost: false, brake: false, fire: false, aim: false,
-  pressed: { jump: false, interact: false, toggleFlight: false, help: false, board: false, switchWeapon: false },
+  pressed: { jump: false, interact: false, toggleFlight: false, help: false, board: false, switchWeapon: false, saber: false },
 };
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const DOWN = new THREE.Vector3(0, -1, 0);

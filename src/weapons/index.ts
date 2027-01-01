@@ -4,7 +4,7 @@ import { play, type SoundName } from '../audio';
 import { MECH_HEIGHT, type Damageable, type InputState, type MechController, type Vehicle, type World } from '../core/types';
 import { damp } from '../mech/util';
 import { createBallistics, probe, raySphere } from './ballistics';
-import { createDrones, type Drone } from './drones';
+import { createDrones } from './drones';
 import { createEffects } from './effects';
 import { createWeaponHud, type SlotView } from './hud';
 import { createMount } from './mount';
@@ -97,6 +97,8 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
   const projected = new THREE.Vector3();
   const up = new THREE.Vector3();
   const targets: Damageable[] = [];
+  let hostiles: readonly Damageable[] = [];
+  let practice = true;
 
   /** 화면 중앙이 가리키는 지점 */
   function findAimPoint(w: World): void {
@@ -214,12 +216,12 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
   function marker(lock: Damageable | null) {
     const target = lock ?? (lastHitAge < 1.5 && lastHit?.alive ? lastHit : null);
     if (!target || !project(target.position) || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) return null;
-    const hp = (target as Partial<Drone>).hp;
+    const { hp, maxHp = drones.maxHp } = target;
     return {
       x: (projected.x * 0.5 + 0.5) * innerWidth,
       y: (-projected.y * 0.5 + 0.5) * innerHeight,
       locked: !!lock,
-      health: hp === undefined ? null : Math.max(0, hp) / drones.maxHp,
+      health: hp === undefined ? null : Math.max(0, hp) / maxHp,
     };
   }
 
@@ -243,6 +245,15 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
     debug,
     select,
     drones: drones.list,
+    /** 쏠 수 있는 적. 배열을 한 번 넘기면 매 프레임 그 내용을 읽는다 */
+    setHostiles(list: readonly Damageable[]): void { hostiles = list; },
+    /** false면 연습용 표적기를 치운다 */
+    setPractice(on: boolean): void {
+      practice = on;
+      if (!on) drones.group.visible = false;
+    },
+    /** 근접 무기로 막고 있으면 받을 피해를 줄인다. 근접 무기 세션이 채운다 */
+    guard: (_from: THREE.Vector3, _melee: boolean): number => 1,
     /** 조종하는 메카가 바뀌면 무기를 옮겨 단다 */
     setVehicle(vehicle: Vehicle): void {
       if (mech === vehicle) return;
@@ -271,7 +282,7 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
       const aiming = armed && (state.aim || hud.touch.aim || debug.aim);
       engaged = trigger || aiming ? 0.9 : Math.max(0, engaged - dt);
 
-      if (armed && !drones.group.visible) {
+      if (armed && practice && !drones.group.visible) {
         drones.group.visible = true;
         camera.getWorldDirection(rayDir);
         drones.spawn(w, mech.position, rayDir);
@@ -279,6 +290,7 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
       targets.length = 0;
       if (drones.group.visible) targets.push(...drones.list);
       if (w.targets) targets.push(...w.targets);
+      targets.push(...hostiles);
       if (drones.group.visible) drones.update(dt, mech.position);
 
       zoom += ((aiming ? 1 : 0) - zoom) * damp(10, dt);
