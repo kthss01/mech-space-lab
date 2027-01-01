@@ -22,7 +22,7 @@ export interface EnemySpec {
 
 export const ENEMIES: Record<EnemyKind, EnemySpec> = {
   raider: { name: '곰치 RT-2', file: 'raider.glb', hp: 120, height: 8, radius: 5.2, speed: 165, accel: 120, turn: 4.5, give: 1, collapse: 1.3, blast: 1.5 },
-  lancer: { name: '돌격기', file: 'lancer.glb', hp: 160, height: 8.5, radius: 5.4, speed: 190, accel: 170, turn: 5, give: 0.9, collapse: 1.4, blast: 1.6 },
+  lancer: { name: '새치 RT-4', file: 'lancer.glb', hp: 160, height: 8.5, radius: 5.4, speed: 190, accel: 170, turn: 5, give: 0.9, collapse: 1.4, blast: 1.6 },
   warden: { name: '대장기', file: 'warden.glb', hp: 900, height: 12, radius: 7.5, speed: 105, accel: 60, turn: 2.6, give: 0.4, collapse: 3.2, blast: 3.2 },
 };
 

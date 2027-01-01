@@ -15,6 +15,8 @@ const WAVES: readonly { title: string; units: readonly EnemyKind[]; bearing: num
 /** 우주로 나온 뒤 첫 편대까지, 그리고 편대 사이의 쉬는 시간(초) */
 const FIRST_DELAY = 3.5;
 const REST = 6;
+/** 사출 뒤 이 시간(초) 동안 저절로 속도를 줄여 전함 가까이에 머물게 한다 */
+const SETTLE = 3;
 /** 플레이어와 전함 가운데 먼 쪽에서 이만큼 더 떨어져 나타난다(m) */
 const SPAWN_GAP = 650;
 /** 전함에서 이보다 멀어지면 돌아오라고 알린다(m) */
@@ -73,6 +75,7 @@ export function createMission({ combat, camera, uiRoot, setPractice, toHangar, p
   let timer = 0;
   let clock = 0;
   let spawned = false;
+  let settle = 0;
   let kills = 0;
   let hits = 0;
   let seconds = 0;
@@ -209,6 +212,9 @@ export function createMission({ combat, camera, uiRoot, setPractice, toHangar, p
 
   function battle(dt: number, vehicle: Vehicle): void {
     seconds += dt;
+    settle = Math.max(0, settle - dt);
+    // 직접 움직이기 시작하면 간섭하지 않는다
+    if (settle > 0 && vehicle.state.throttle < 0.3) vehicle.velocity.multiplyScalar(Math.exp(-1.4 * dt));
     if (!spawned) {
       timer -= dt;
       if (timer <= 0) spawnWave(vehicle);
@@ -264,6 +270,7 @@ export function createMission({ combat, camera, uiRoot, setPractice, toHangar, p
         if (world.kind === 'space' && !travelling && vehicle) {
           phase = 'battle';
           timer = FIRST_DELAY;
+          settle = SETTLE;
           spawned = false;
           say(RADIO.launched);
         } else if (world.id !== 'carrier' && world.kind !== 'space') stop();

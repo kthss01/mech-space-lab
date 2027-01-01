@@ -6,6 +6,7 @@ import { damp } from '../mech/util';
 import { createBallistics, probe, raySphere } from './ballistics';
 import { createDrones } from './drones';
 import { createEffects } from './effects';
+import { isTouchDevice } from '../ui/touch';
 import { createWeaponHud, type SlotView } from './hud';
 import { createMount } from './mount';
 import { createSaber, type SaberFrame } from './saber';
@@ -24,6 +25,10 @@ interface Deps {
 /** 조준선이 닿는 곳이 없을 때의 거리(m) */
 const FAR = 900;
 const LOCK_RANGE = 1200;
+/** 조준 보정: 화면 중앙에서 이만큼(화면 높이의 절반이 1) 안에 있는 적은 앞질러 쏴 준다 */
+const ASSIST = 0.085;
+const ASSIST_TOUCH = 0.16;
+const ASSIST_RANGE = 700;
 /** 화면 중앙에서 이만큼 안에 있는 표적을 잠근다(화면 높이 절반 = 1) */
 const LOCK_CONE = 0.36;
 
@@ -110,6 +115,7 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
   const muzzle = new THREE.Vector3();
   const dir = new THREE.Vector3();
   const spreadAxis = new THREE.Vector3();
+  const lead = new THREE.Vector3();
   const projected = new THREE.Vector3();
   const up = new THREE.Vector3();
   const targets: Damageable[] = [];
@@ -160,6 +166,25 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
     return best;
   }
 
+  /** 조준점 가까이의 움직이는 적을 골라, 탄이 닿을 때 있을 자리를 lead에 넣는다 */
+  function assist(speed: number): boolean {
+    let best: Damageable | null = null;
+    let bestOff = (isTouchDevice() ? ASSIST_TOUCH : ASSIST) / camera.zoom;
+    for (const t of hostiles) {
+      if (!t.alive || t.position.distanceTo(mech.position) > ASSIST_RANGE || !project(t.position)) continue;
+      const off = Math.hypot(projected.x * camera.aspect, projected.y) / camera.zoom;
+      if (off < bestOff) {
+        bestOff = off;
+        best = t;
+      }
+    }
+    if (!best) return false;
+    const moving = (best as Partial<{ velocity: THREE.Vector3 }>).velocity;
+    lead.copy(best.position);
+    if (moving) lead.addScaledVector(moving, best.position.distanceTo(muzzle) / speed);
+    return true;
+  }
+
   function fire(spec: WeaponSpec, mag: Magazine, lock: Damageable | null): void {
     const missile = spec.id === 'missile';
     mount.muzzle(spec.id, missile ? tube++ : 0, muzzle);
@@ -172,7 +197,7 @@ export function createWeapons({ mech: first, camera, uiRoot, input }: Deps) {
       dir.normalize();
       speed = Math.max(55, mech.velocity.dot(dir) + 40);
     } else {
-      dir.subVectors(aimPoint, muzzle).normalize();
+      dir.subVectors(assist(spec.speed) ? lead : aimPoint, muzzle).normalize();
       if (spec.spread) {
         spreadAxis.randomDirection().cross(dir).normalize();
         dir.applyAxisAngle(spreadAxis, Math.random() * spec.spread);

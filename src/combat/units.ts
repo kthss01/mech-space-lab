@@ -99,7 +99,7 @@ const BLADE = [5.5, 0.9, 0.9] as const;
 const SIGHT = [2.4, 0.2, 0.16] as const;
 const WINDUP: Record<Attack, number> = { volley: 1, lunge: 1, barrage: 1.35, missiles: 1, sweep: 0.85 };
 /** 자리를 잡는 거리(m) */
-const RANGE: Record<EnemyKind, readonly [number, number]> = { raider: [150, 215], lancer: [300, 380], warden: [90, 140] };
+const RANGE: Record<EnemyKind, readonly [number, number]> = { raider: [95, 150], lancer: [300, 380], warden: [90, 140] };
 const TRAIL_TIPS = 6;
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
