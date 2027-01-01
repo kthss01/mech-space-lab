@@ -61,5 +61,12 @@
     "description": "적 세력 '적조'의 돌격기입니다. 높이 8.5m. 창 같은 주둥이와 마디진 꼬리로 곧장 파고들어 오른팔의 긴 칼로 벱니다.",
     "file": "enemies/lancer.glb",
     "renders": ["renders/enemy_lancer_quarter.webp", "renders/enemy_lancer_back.webp", "renders/enemy_lancer_action.webp", "renders/enemy_lancer_fly.webp"]
+  },
+  {
+    "id": "enemy-warden",
+    "name": "투구게 RT-9",
+    "description": "적 세력 '적조'의 대장기입니다. 높이 12m. 등 뒤의 가시 관과 망토 장갑이 표식이며, 양어깨와 가슴과 왼팔의 포로 쏘고 오른팔의 대검으로 쓸어 벱니다.",
+    "file": "enemies/warden.glb",
+    "renders": ["renders/enemy_warden_quarter.webp", "renders/enemy_warden_back.webp", "renders/enemy_warden_action.webp", "renders/enemy_warden_fly.webp"]
   }
 ]

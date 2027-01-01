@@ -21,7 +21,10 @@ RED = {
 materials.SPEC['blade'] = ((.3, .03, .02), 0., .3, None, 0, (1., .0, .03), 2.6)
 
 
-def pa(bm, m, b, mat='white', bv=.02, post=None, xf=None, keep=False): return add(bm, m, b, mat, bv, 1, post, xf=xf, keep=keep)
+def pa(bm, m, b, mat='white', bv=.02, post=None, xf=None, keep=False):
+    """부품을 더한다. 휜 판에서는 면 방향 자동 계산이 통째로 뒤집힐 때가 있어 부피의 부호로 바로잡는다"""
+    if bm.calc_volume(signed=True) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    return add(bm, m, b, mat, bv, 1, post, xf=xf, keep=keep)
 def T(x, y, z): return Matrix.Translation((x, y, z))
 def rot(x=0, y=0, z=0): return R(x, y, z).to_matrix().to_4x4()
 
