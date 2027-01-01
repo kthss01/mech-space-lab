@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { createAudio } from './audio';
+import { createAudio, play } from './audio';
 import { createCombat } from './combat';
 import { Input } from './core/input';
 import type { Destination, HudMarker, InputState, LandingId, LaunchDeck, Vehicle, World } from './core/types';
@@ -12,6 +12,7 @@ import { createTravel, groundSpawn, orbitSpawn } from './game/travel';
 import { createCameraRig } from './mech';
 import { cutAway } from './mech/camera';
 import { thrusterLight } from './mech/thrusters';
+import { createMission } from './mission';
 import { createCrew, createPilot, footSpawn } from './pilot';
 import { createUi } from './ui';
 import { createTouchControls, isTouchDevice } from './ui/touch';
@@ -56,8 +57,11 @@ async function start(): Promise<void> {
   combat.guard = weapons.guard;
   weapons.setHostiles(combat.enemies);
 
+  /** 출격 작전이 시작되면 내려받는 적 모델 */
+  let enemyModels: Promise<unknown> | null = null;
+
   const renderPass = new RenderPass(new THREE.Scene(), rig.camera);
-  const trip = createTravel({ renderer, rig, ui, actor: () => crew.actor, extras: () => [crew.actor.object, weapons.object, combat.object], onWorld: (w) => { renderPass.scene = w.scene; w.scene.add(thrusterLight); crew.enter(w); burstOut(); } });
+  const trip = createTravel({ renderer, rig, ui, actor: () => crew.actor, extras: () => [crew.actor.object, weapons.object, combat.object], pending: () => enemyModels, onWorld: (w) => { renderPass.scene = w.scene; w.scene.add(thrusterLight); crew.enter(w); burstOut(); } });
   const { travel } = trip;
 
   /** 진행 중인 사출 연출. 우주로 바뀔 때까지 기체와 카메라는 사출기가 움직인다 */
@@ -79,6 +83,18 @@ async function start(): Promise<void> {
     bursting = true;
   }
   const burstInput = (s: InputState): InputState => ({ ...s, move: { x: 0, y: 1 }, boost: true, brake: false });
+
+  const mission = createMission({
+    combat, camera: rig.camera, uiRoot, setPractice: weapons.setPractice,
+    prepareSpace: () => {
+      enemyModels = combat.preload().catch((e: unknown) => console.warn('적 모델을 준비하지 못했다:', e));
+      trip.renew('space');
+    },
+    toHangar: async () => {
+      input.lock();
+      if (trip.world.id !== 'carrier') await travel('carrier', groundSpawn, ARRIVALS.carrier);
+    },
+  });
 
   ui.setLoading(0.8, '우주 생성 중');
   const asked = params.get('world');
@@ -110,8 +126,11 @@ async function start(): Promise<void> {
   const projected = new THREE.Vector3();
   function buildMarkers(world: World): HudMarker[] {
     const margin = 48;
+    // 작전 중에는 적과 전함만 표시한다
+    const shown = mission.active ? world.destinations.filter((d) => d.surface === 'carrier') : world.destinations;
+    const foes = mission.markers().map((m) => ({ ...m, distance: Math.max(0, m.position.distanceTo(crew.actor.position) - m.radius) }));
     const places = world.kind === 'space'
-      ? world.destinations.map((d) => ({ id: d.id, name: d.name, kind: d.kind, color: d.color, position: d.position, distance: surfaceDistance(d) }))
+      ? [...foes, ...shown.map((d) => ({ id: d.id, name: d.name, kind: d.kind, color: d.color, position: d.position, distance: surfaceDistance(d) }))]
       : [
           ...world.destinations.map((d) => ({ id: d.id, name: d.name, kind: d.kind, color: d.color, position: d.position, distance: surfaceDistance(d) })),
           ...crew.markers().map((m) => ({ ...m, distance: Math.max(0, m.position.distanceTo(crew.actor.position) - m.radius) })),
@@ -138,6 +157,9 @@ async function start(): Promise<void> {
   let fps = 60;
   /** 발걸음 소리를 맞춰 둔 기체 */
   let heard: Vehicle | null = null;
+  let dodged = false;
+  /** 시작 화면이나 주소(?mission=1)에서 출격 작전을 골랐다. 조종을 시작하면 바로 경보를 울린다 */
+  let sortie = params.has('mission');
   const timer = new THREE.Timer();
   timer.connect(document);
 
@@ -147,7 +169,7 @@ async function start(): Promise<void> {
     // 로딩이 길면 첫 프레임의 시각이 타이머를 만든 때보다 앞설 수 있다
     const dt = THREE.MathUtils.clamp(raw, 0, 0.05);
     if (raw > 0) fps += (1 / raw - fps) * 0.05;
-    const state = started ? input.poll() : input.idle();
+    const state = started && !mission.frozen ? input.poll() : input.idle();
     if (state.pressed.help) ui.toggleHelp();
 
     trip.update(dt, state);
@@ -181,19 +203,26 @@ async function start(): Promise<void> {
     if (riding?.spec.kind === 'mech') weapons.setVehicle(riding);
     combat.update(dt, { world, player: started && control && riding?.spec.kind === 'mech' ? riding : null });
     weapons.update(dt, state, world, started && control && riding?.spec.kind === 'mech');
+    mission.update(dt, { world, vehicle: riding?.spec.kind === 'mech' ? riding : null, travelling, filming, start: started && (sortie || !!state.pressed.mission) });
+    if (mission.active) sortie = false;
+    if (riding?.state.dodging && !dodged) play('boostKick', { rate: 1.3 });
+    dodged = !!riding?.state.dodging;
     if (riding && riding !== heard) audio.setVehicle((heard = riding).spec);
     audio.update(dt, control && riding ? riding.state : null, rig.camera, world.id);
 
     let nearest: Destination | null = null;
     for (const d of world.destinations) {
+      if (mission.active && d.surface !== 'carrier') continue;
       if (!nearest || surfaceDistance(d) < surfaceDistance(nearest)) nearest = d;
     }
     const near = nearest ? surfaceDistance(nearest) : Infinity;
     const landable = !!nearest?.surface && near < (nearest.landingRange ?? 0);
 
     let prompt: string | null = trip.prompt;
-    if (!travelling && !filming) {
-      if (world.kind === 'space' && nearest && landable) {
+    if (!travelling && !filming && !mission.frozen) {
+      if (world.kind === 'space' && nearest && landable && mission.engaged) {
+        prompt = '교전 중에는 도킹할 수 없습니다';
+      } else if (world.kind === 'space' && nearest && landable) {
         prompt = `F — ${nearest.name} ${nearest.kind === 'station' ? '도킹' : '착륙'}`;
         if (state.pressed.interact) void travel(nearest.surface!, null, `${nearest.name} 진입`);
       } else if (crew.vehicle && world.launch?.ready(crew.vehicle)) {
@@ -232,6 +261,7 @@ async function start(): Promise<void> {
       worldName: world.name,
       mech: actor.state,
       markers: travelling ? [] : buildMarkers(world),
+      hideTarget: mission.active,
       target: nearest ? { name: nearest.name, description: nearest.description, distance: near, landable } : null,
       prompt,
       fps,
@@ -242,14 +272,15 @@ async function start(): Promise<void> {
   }
 
   // 플레이 테스트에서 상태를 읽고 위치를 옮기기 위한 창구
-  Object.assign(window, { __game: { mech, pilot, crew, rig, renderer, weapons, combat, get actor() { return crew.actor; }, get world() { return trip.world; }, travel, trip } });
+  Object.assign(window, { __game: { mech, pilot, crew, rig, renderer, weapons, combat, mission, get actor() { return crew.actor; }, get world() { return trip.world; }, travel, trip } });
 
   ui.setLoading(1, '준비 완료');
   renderer.setAnimationLoop(frame);
   if (!params.has('autostart')) {
-    // 시작 화면을 보는 동안 첫 번째 선택지인 우주 기지를 만들어 둔다
-    trip.expect('base');
-    const { place, onFoot } = await ui.waitForStart();
+    // 시작 화면을 보는 동안 첫 번째 선택지인 전함을 만들어 둔다
+    trip.expect('carrier');
+    const { place, onFoot, mission: chosen } = await ui.waitForStart();
+    sortie = !!chosen;
     input.lock();
     if (place !== 'space') await travel(place, onFoot ? onFootSpawn : groundSpawn, ARRIVALS[place]);
     started = true;

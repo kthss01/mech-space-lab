@@ -113,7 +113,7 @@ export function createHud() {
     }
     fuel.classList.toggle('active', mech.boosting);
 
-    target.hidden = !data.target;
+    target.hidden = !data.target || !!data.hideTarget;
     if (data.target) {
       const d = formatDistance(data.target.distance);
       setText(targetName, data.target.name);

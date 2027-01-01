@@ -53,6 +53,7 @@ export function createCarrierWorld(renderer: THREE.WebGLRenderer): World {
 
   let time = 0;
   let settled = false;
+  let alert = false;
   const world: World = {
     id: 'carrier', name: '전함 해태 격납고', kind: 'surface', scene,
     gravity: 9, exitAltitude: Infinity, destinations: [],
@@ -65,8 +66,14 @@ export function createCarrierWorld(renderer: THREE.WebGLRenderer): World {
     environmentAt: new THREE.Vector3(0, 7, -3),
     groundHeight: () => 0,
     resolveCollision: collision.resolve,
+    setAlert(on) {
+      alert = on;
+      if (!on && !launcher.active) lights.set('hangar');
+    },
     update(dt, focus) {
       time += dt;
+      // 경보 중에는 흰 조명을 낮추고 붉은 조명을 맥동시킨다
+      if (alert && !launcher.active) lights.set('hangar', 2.4 + 2 * Math.sin(time * 5), 0.4);
       lights.follow(focus);
       hangar.animate(time);
       // dt가 0인 준비 단계에서는 모든 장면을 보이게 두어 셰이더와 텍스처를 미리 올린다

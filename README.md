@@ -1,6 +1,6 @@
 # Mech Space Lab
 
-조종사가 되어 우주 기지나 우주전함에서 메카나 비행선에 올라타고, 사출기로 출발해 행성에 내려 탐험하는 3D 웹게임. 메카 네 종과 비행선 한 척을 탈 수 있다.
+조종사가 되어 우주 기지나 우주전함에서 메카나 비행선에 올라타고, 사출기로 출발해 행성에 내려 탐험하는 3D 웹게임. 메카 네 종과 비행선 한 척을 탈 수 있다. 출격 작전에서는 경보가 울린 전함에서 사출되어 세 차례 몰려오는 적 편대를 막고 귀환한다.
 
 - 플레이: https://kthss01.github.io/mech-space-lab/
 - 모델 갤러리: https://kthss01.github.io/mech-space-lab/gallery.html
@@ -23,6 +23,8 @@
 | Q / E | 롤 (우주) |
 | 마우스 왼쪽 / 오른쪽 | 발사 / 조준 (메카) |
 | R | 무기 교체 |
+| 같은 이동 키 두 번 | 회피 기동 |
+| N | 출격 작전 시작(전함 격납고) |
 | M | 음소거 |
 | H | 도움말 |
 
@@ -33,7 +35,7 @@ npm install
 npm run dev
 ```
 
-`http://localhost:5173/mech-space-lab/`을 연다. `?autostart=1`은 시작 화면을 건너뛰고, `?world=base`, `?world=carrier`, `?world=rocky`, `?world=desert`는 각각 우주 기지, 우주전함, 카르곤, 사하르에서 시작한다. 여기에 `&foot=1`을 붙이면 조종사로 걸어서, `&ground=1`을 붙이면 메카를 타고 지상에서 시작한다. `main`에 푸시하면 GitHub Actions가 Pages에 배포한다.
+`http://localhost:5173/mech-space-lab/`을 연다. `?autostart=1`은 시작 화면을 건너뛰고, `?world=base`, `?world=carrier`, `?world=rocky`, `?world=desert`는 각각 우주 기지, 우주전함, 카르곤, 사하르에서 시작한다. 여기에 `&foot=1`을 붙이면 조종사로 걸어서, `&ground=1`을 붙이면 메카를 타고 지상에서 시작한다. `?world=carrier&foot=1&autostart=1&mission=1`은 출격 작전을 바로 시작한다. `main`에 푸시하면 GitHub Actions가 Pages에 배포한다.
 
 ## 구조
 
@@ -48,6 +50,7 @@ npm run dev
 | `src/carrier/` | 우주전함 해태의 외관, 격납고, 사출 갑판 |
 | `src/game/` | 월드 이동, 대기권 돌파, 순항 |
 | `src/weapons/`, `src/audio/` | 무기, 효과음 |
+| `src/combat/`, `src/mission/` | 적과 내구도, 출격 작전의 진행과 화면 표시 |
 | `src/ship/` | 비행선 조종 |
 | `src/ui/`, `src/gallery/` | HUD, 모델 갤러리 |
 | `assets/mech/` | 메카 원본과 생성 스크립트 (`.blend`, `.fbx`, PNG 텍스처는 Git LFS) |

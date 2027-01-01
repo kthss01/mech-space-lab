@@ -33,6 +33,8 @@ export interface InputState {
   /** 롤: 오른쪽 + */
   roll: number;
   boost: boolean;
+  /** 회피 기동 방향(이동 키 두 번 누르기). 누른 프레임에만 있다 */
+  dodge?: { x: number; y: number } | null;
   brake: boolean;
   /** 발사(마우스 왼쪽), 조준(마우스 오른쪽) */
   fire: boolean;
@@ -49,6 +51,8 @@ export interface InputState {
     switchWeapon: boolean;
     /** 근접 무기를 꺼내거나 넣기(T) */
     saber: boolean;
+    /** 출격 작전 시작(N) */
+    mission?: boolean;
   };
 }
 
@@ -123,6 +127,8 @@ export interface World {
   readonly launch?: LaunchDeck;
   /** 실내 천장의 높이(m). 낮은 격납고에서 카메라가 천장을 잘라 내지 않게 한다 */
   readonly ceiling?: number;
+  /** 경보 조명을 켜고 끈다 */
+  setAlert?(on: boolean): void;
   /** 월드를 만든 뒤에도 내려받는 중인 모델. 끝나면 장면에 붙어 있다 */
   readonly loading?: Promise<unknown>;
   /** 환경맵을 굽는 위치. 없으면 spawn */
@@ -235,6 +241,8 @@ export interface HudData {
   markers: HudMarker[];
   /** 가장 가까운 목적지 */
   target: { name: string; description: string; distance: number; landable: boolean } | null;
+  /** 작전 중에는 목적지 창 자리에 작전 목표가 나온다 */
+  hideTarget?: boolean;
   /** "F 착륙" 같은 상황별 안내 */
   prompt: string | null;
   fps: number;
@@ -253,6 +261,8 @@ export interface StartChoice {
   place: WorldId;
   /** true면 조종사로 걸어서 시작한다 */
   onFoot: boolean;
+  /** 출격 작전으로 시작한다 */
+  mission?: boolean;
 }
 
 export interface GameUi {

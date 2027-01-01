@@ -11,6 +11,8 @@ const DEFAULT_GROUND = { walk: 8, run: 20, walkClip: 6.2, runClip: 13.5, jumpHei
 const MAX_STEP = 2;
 /** 비행 중 시선 상하각의 불감대. 살짝 내려다보는 기본 시점에서 고도가 유지된다 */
 const PITCH_DEAD = 0.2;
+/** 회피 기동: 지속 시간, 다시 쓸 수 있을 때까지(초), 연료, 장소별 속도(m/s) */
+const DODGE = { time: 0.4, rest: 0.85, fuel: 0.08, speed: { space: 170, air: 75, ground: 34 } };
 
 const UP = new THREE.Vector3(0, 1, 0);
 const AXIS_X = new THREE.Vector3(1, 0, 0);
@@ -30,10 +32,13 @@ export async function createMech(spec: VehicleSpec, onProgress: (p: number) => v
   object.name = spec.id;
   const pivot = new THREE.Group();
   pivot.position.y = CENTER_Y;
+  /** 회피할 때 몸의 세로축으로 한 바퀴 도는 층 */
+  const spin = new THREE.Group();
   const holder = new THREE.Group();
   holder.position.y = -CENTER_Y;
   holder.add(model.root);
-  pivot.add(holder);
+  spin.add(holder);
+  pivot.add(spin);
   object.add(pivot);
 
   const animator = createAnimator(model.root, model.clips, MECH_CLIPS, HATCH_CLIP);
@@ -57,6 +62,10 @@ export async function createMech(spec: VehicleSpec, onProgress: (p: number) => v
   let world: World | null = null;
   let yaw = 0;
   let landTimer = 0;
+  let dodgeTime = 0;
+  let dodgeRest = 0;
+  let dodgeRoll = 0;
+  const dodgeDir = new THREE.Vector3();
   let exhausted = false; // 연료가 바닥나면 조금 찰 때까지 부스트 잠금
 
   const right = new THREE.Vector3();
@@ -185,6 +194,29 @@ export async function createMech(spec: VehicleSpec, onProgress: (p: number) => v
     } else {
       velocity.multiplyScalar(Math.exp(-0.25 * dt)); // 약한 감속 보조
     }
+  }
+
+  /** 옆으로 튀어 나가며 한 바퀴 돈다. 옆걸음 속도는 끝날 때 대부분 사라진다 */
+  function dodge(dt: number, input: InputState, camera: THREE.Camera): void {
+    dodgeRest = Math.max(0, dodgeRest - dt);
+    if (dodgeTime > 0) {
+      dodgeTime = Math.max(0, dodgeTime - dt);
+      if (dodgeTime === 0) velocity.addScaledVector(dodgeDir, -0.75 * Math.max(0, velocity.dot(dodgeDir)));
+    } else if (input.dodge && dodgeRest === 0 && state.boostFuel > DODGE.fuel && !exhausted && (state.mode !== 'ground' || state.grounded)) {
+      if (state.mode === 'space') {
+        right.set(1, 0, 0).applyQuaternion(camera.quaternion);
+        forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      } else flatAxes(camera);
+      dodgeDir.set(0, 0, 0).addScaledVector(right, input.dodge.x).addScaledVector(forward, input.dodge.y).normalize();
+      velocity.addScaledVector(dodgeDir, DODGE.speed[state.mode]);
+      state.boostFuel -= DODGE.fuel;
+      dodgeTime = DODGE.time;
+      dodgeRest = DODGE.rest;
+      dodgeRoll = state.mode === 'ground' ? 0 : -input.dodge.x;
+    }
+    state.dodging = dodgeTime > 0;
+    const k = 1 - dodgeTime / DODGE.time;
+    spin.rotation.z = state.dodging ? dodgeRoll * Math.PI * 2 * (1 - (1 - k) ** 2) : 0;
   }
 
   /** 서브스텝 이동: 지형 추종과 충돌 처리 */
@@ -317,6 +349,8 @@ export async function createMech(spec: VehicleSpec, onProgress: (p: number) => v
       velocity.set(0, 0, 0);
       yaw = spawn.yaw;
       landTimer = 0;
+      dodgeTime = dodgeRest = spin.rotation.z = 0;
+      state.dodging = false;
       exhausted = false;
       state.boostFuel = 1;
       state.boosting = false;
@@ -348,6 +382,7 @@ export async function createMech(spec: VehicleSpec, onProgress: (p: number) => v
       if (state.mode === 'space') updateSpace(dt, input, camera);
       else if (state.mode === 'air') updateAir(dt, input, camera);
       else updateGround(dt, input, camera, world.gravity);
+      dodge(dt, input, camera);
       move(dt, input);
 
       state.speed = velocity.length();
@@ -358,7 +393,7 @@ export async function createMech(spec: VehicleSpec, onProgress: (p: number) => v
       animate(dt);
       state.throttle += (throttleFor(input) - state.throttle) * damp(8, dt);
       if (state.mode === 'ground') state.throttle = 0;
-      thrusters.update(dt, state.throttle, state.boosting, velocity);
+      thrusters.update(dt, state.dodging ? 1 : state.throttle, state.boosting || !!state.dodging, velocity);
     },
   };
 }

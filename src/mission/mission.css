@@ -1,0 +1,87 @@
+/* 출격 작전 화면. 색은 .ui-root의 변수를 쓴다 */
+.ms-root { position: absolute; inset: 0; pointer-events: none; --shield: #6fb8e8; }
+
+.ms-offer { right: 1.25em; top: 9.5em; display: flex; gap: 0.6em; align-items: center; color: var(--text); font: inherit; border-color: var(--accent); pointer-events: auto; cursor: pointer; }
+.ms-objective { right: 1.25em; top: 1.25em; width: 17em; border-left: 3px solid var(--warn); }
+.ms-title { font-size: 1.15em; font-weight: 700; }
+.ms-objective.warn .ms-title, .ms-objective.warn .ms-text { color: var(--warn); }
+.ms-vitals { right: 1.25em; bottom: 7.4em; width: 17em; display: grid; gap: 0.5em; }
+
+.ms-gauge-head { display: flex; justify-content: space-between; font-size: 0.85em; }
+.ms-bar { height: 0.5em; margin-top: 0.2em; background: rgba(190, 200, 180, 0.16); overflow: hidden; }
+.ms-bar i { display: block; height: 100%; background: var(--text); transform-origin: left; }
+.ms-shield .ms-bar i { background: var(--shield); }
+.ms-carrier { margin-top: 0.6em; }
+.ms-carrier .ms-bar i { background: var(--accent); }
+.ms-armor.low .ms-bar i, .ms-carrier.low .ms-bar i { background: var(--warn); }
+.ms-armor.low, .ms-carrier.low { color: var(--warn); }
+
+/* 무전 */
+.ms-radio {
+  position: absolute;
+  left: 50%;
+  top: 15%;
+  max-width: min(36em, 90vw);
+  padding: 0.5em 1em;
+  transform: translateX(-50%);
+  background: var(--bg);
+  border-left: 3px solid var(--accent);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.ms-radio.on { opacity: 1; }
+.ms-who { margin-right: 0.8em; font-weight: 700; color: var(--accent); white-space: nowrap; }
+
+/* 조준 경고와 맞은 방향: 화면 가운데를 도는 표시 */
+.ms-warning { position: absolute; left: 50%; top: calc(50% - 8.6em); transform: translateX(-50%); font-weight: 700; color: var(--warn); text-shadow: 0 0 4px #000; }
+.ms-ring { position: absolute; left: 50%; top: 50%; }
+.ms-aim, .ms-wound { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.ms-aim::before { content: ''; position: absolute; left: -7px; bottom: 6.6em; width: 14px; height: 11px; background: var(--warn); clip-path: polygon(50% 0, 100% 100%, 50% 70%, 0 100%); }
+.ms-wound::before {
+  content: '';
+  position: absolute;
+  left: -4.5em;
+  bottom: 9em;
+  width: 9em;
+  height: 1.5em;
+  background: var(--warn);
+  clip-path: polygon(0 100%, 12% 45%, 50% 0, 88% 45%, 100% 100%, 50% 55%);
+}
+.ms-wound.blocked::before { background: var(--shield); }
+.ms-pain { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(200, 40, 20, 0.5)); }
+
+.ui-marker[data-kind='enemy'] .ui-marker-icon {
+  left: -11px;
+  top: -11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: polygon(0 0, 35% 0, 35% 100%, 0 100%, 0 0, 65% 0, 100% 0, 100% 100%, 65% 100%, 65% 0);
+}
+.ui-marker[data-kind='enemy'] .ui-marker-label { color: var(--marker); }
+
+/* 결과 */
+.ms-report { background: rgba(7, 9, 12, 0.82); z-index: 2; }
+.ms-report-box { margin: auto; padding: 1.5em; width: min(30em, 100%); }
+.ms-report.failed h1 { color: var(--warn); }
+.ms-report.clear h1 { color: var(--accent); }
+.ms-report-box p { margin-top: 0.4em; color: var(--muted); }
+.ms-report-body { display: flex; gap: 2em; margin-top: 1.5em; }
+.ms-rank b { display: block; min-width: 1.1em; font-size: 5em; line-height: 1; }
+.ms-report-body dl { flex: 1; }
+.ms-report-body dl > div { display: flex; justify-content: space-between; padding: 0.3em 0; border-bottom: 1px solid var(--line); }
+.ms-report-body dt { color: var(--muted); }
+
+.touch .ms-root { font-size: 11px; }
+.touch .ms-objective, .touch .ms-vitals, .touch .ms-offer { right: 10px; width: 14em; }
+.touch .ms-objective { top: 10px; padding: 0.4em 0.75em; }
+.touch .ms-objective .ui-label { display: none; }
+.touch .ms-carrier { margin-top: 0.2em; }
+.touch .ms-offer { top: 190px; width: auto; }
+.touch .ms-offer kbd { display: none; }
+.touch .ms-vitals { left: 10px; right: auto; top: 172px; bottom: auto; width: 15em; padding: 0.4em 0.75em; grid-template-columns: 1fr 1fr; gap: 0.75em; }
+.touch .ms-radio { top: 260px; width: max-content; }
+@media (orientation: landscape) {
+  .touch .ms-radio { top: 74px; }
+}

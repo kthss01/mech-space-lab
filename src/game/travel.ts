@@ -16,6 +16,8 @@ interface Deps {
   actor: () => MechController;
   /** 월드와 함께 그려지므로 셰이더를 미리 준비할 것 */
   extras: () => THREE.Object3D[];
+  /** extras에 들어올 모델을 내려받는 중이면 그 작업 */
+  pending?: () => Promise<unknown> | null;
   /** 화면에 그릴 월드가 바뀌었을 때 */
   onWorld: (world: World) => void;
 }
@@ -91,9 +93,9 @@ const smooth = THREE.MathUtils.smoothstep;
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
 
 /** 월드 생성과 월드 사이의 전환을 맡는다 */
-export function createTravel({ renderer, rig, ui, actor, extras, onWorld }: Deps) {
+export function createTravel({ renderer, rig, ui, actor, extras, pending, onWorld }: Deps) {
   const effects = createEffects();
-  const preparer = createPreparer(renderer, extras);
+  const preparer = createPreparer(renderer, extras, pending);
   const cruise = createCruise();
   // 로딩 화면에서 지표가 쓰는 큐브맵과 텍스처를 미리 만든다
   prebakeSurfaces(renderer);
@@ -425,6 +427,12 @@ export function createTravel({ renderer, rig, ui, actor, extras, onWorld }: Deps
     ready,
     /** 곧 갈 것 같은 월드를 화면이 도는 동안 조금씩 만들어 둔다 */
     expect(id: WorldId): void { preparer.prepare(id, focusOf(id)); },
+    /** 함께 그릴 것이 달라졌으면 만들어 둔 월드를 버리고 다시 준비한다 */
+    renew(id: WorldId): void {
+      if (busy) return;
+      preparer.discard();
+      preparer.prepare(id, focusOf(id));
+    },
     /** 조종 코드보다 먼저, 프레임마다 한 번 부른다 */
     update(dt: number, input: InputState): void {
       clock += dt;

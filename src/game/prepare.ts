@@ -20,7 +20,8 @@ interface Task extends Prepared {
   hurry: boolean;
 }
 
-export function createPreparer(renderer: THREE.WebGLRenderer, extras: () => THREE.Object3D[]) {
+/** pending은 extras에 들어올 모델을 내려받는 중이면 그 작업을 돌려준다 */
+export function createPreparer(renderer: THREE.WebGLRenderer, extras: () => THREE.Object3D[], pending: () => Promise<unknown> | null = () => null) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envs = new Map<WorldId, THREE.WebGLRenderTarget>();
   // 화면 합성기와 같은 형식이어야 같은 셰이더 변형과 그리기 상태가 준비된다
@@ -136,6 +137,11 @@ export function createPreparer(renderer: THREE.WebGLRenderer, extras: () => THRE
       const before = new Set(parts);
       parts = renderables(world.scene);
       await compileParts(t, parts.filter((o) => !before.has(o)), true);
+      if (t.cancelled) return;
+    }
+    const late = pending();
+    if (late) {
+      await Promise.race([late, new Promise((r) => setTimeout(r, MODEL_WAIT))]);
       if (t.cancelled) return;
     }
     await Promise.all(extras().map((o) => withLamp(world.scene, true, () => compile(o, world.scene))));

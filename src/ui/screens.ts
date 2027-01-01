@@ -32,6 +32,7 @@ export function createLoadingScreen() {
   };
 }
 
+const MISSION: [StartChoice, string] = [{ place: 'carrier', onFoot: true, mission: true }, '출격 작전'];
 const ON_FOOT: [StartChoice, string][] = [
   [{ place: 'base', onFoot: true }, '우주 기지'],
   [{ place: 'carrier', onFoot: true }, '우주전함'],
@@ -46,7 +47,7 @@ const IN_MECH: [StartChoice, string][] = [
 
 export function createStartScreen(onStart: (choice: StartChoice) => void): HTMLElement {
   const buttons = (choices: [StartChoice, string][]) => choices.map(([choice, label]) => {
-    const button = h('button', choice.onFoot ? 'ui-button' : 'ui-button ui-button-alt', label);
+    const button = h('button', choice.mission ? 'ui-button' : 'ui-button ui-button-alt', label);
     button.type = 'button';
     button.addEventListener('click', () => {
       button.blur();
@@ -54,11 +55,14 @@ export function createStartScreen(onStart: (choice: StartChoice) => void): HTMLE
     });
     return button;
   });
+  const mission = buttons([MISSION]);
   const onFoot = buttons(ON_FOOT);
   const panel = h('div', 'ui-start-panel',
     h('h1', '', TITLE),
     h('p', 'ui-intro', '우주 기지에서 메카나 비행선에 올라타고 사출기로 출발합니다. 어디서든 다른 행성으로 날아가 내릴 수 있습니다.'),
-    h('h2', '', '조종사로 시작'),
+    h('div', 'ui-actions ui-places', ...mission),
+    h('p', 'ui-intro', '경보가 울린 전함에서 출격해 적 편대를 막아 내고 돌아옵니다.'),
+    h('h2', '', '조종사로 둘러보기'),
     h('div', 'ui-actions ui-places', ...onFoot),
     h('h2', '', '메카로 바로 시작'),
     h('div', 'ui-actions ui-places', ...buttons(IN_MECH)),
@@ -68,7 +72,7 @@ export function createStartScreen(onStart: (choice: StartChoice) => void): HTMLE
     panel.append(h('p', 'ui-notice', '왼쪽 스틱으로 이동하고, 빈 곳을 끌어 시점을 돌립니다. 두 손가락으로 확대·축소합니다.'));
   } else {
     panel.append(h('h2', '', '조작법'), controlList());
-    requestAnimationFrame(() => onFoot[0].focus());
+    requestAnimationFrame(() => mission[0].focus());
   }
   return h('div', 'ui-screen ui-start', panel);
 }

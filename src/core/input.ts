@@ -1,6 +1,9 @@
 import type { InputState } from './types';
 
 const LOOK_SPEED = 0.0024;
+/** 같은 이동 키를 이 시간(ms) 안에 다시 누르면 회피 기동이다 */
+const DOUBLE_TAP = 260;
+const DODGE_KEYS: Record<string, [number, number]> = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
 
 /** 키보드와 마우스(포인터 잠금) 입력을 모아 프레임마다 InputState로 돌려준다 */
 export class Input {
@@ -9,13 +12,18 @@ export class Input {
   private lookX = 0;
   private lookY = 0;
   private wheel = 0;
+  private dodge: { x: number; y: number } | null = null;
+  private lastTap = { code: '', time: 0 };
   private stick = { x: 0, y: 0 };
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault();
-      if (!e.repeat) this.justPressed.add(e.code);
+      if (!e.repeat) {
+        this.justPressed.add(e.code);
+        this.watchTap(e.code, e.timeStamp);
+      }
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -34,6 +42,15 @@ export class Input {
       this.lookY += e.movementY * LOOK_SPEED;
     });
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel += e.deltaY / 100; }, { passive: false });
+  }
+
+  private watchTap(code: string, time: number): void {
+    const way = DODGE_KEYS[code];
+    if (!way) return;
+    const twice = this.lastTap.code === code && time - this.lastTap.time < DOUBLE_TAP;
+    if (twice) this.dodge = { x: way[0], y: way[1] };
+    // 세 번째 입력이 또 회피가 되지 않게 비운다
+    this.lastTap = { code: twice ? '' : code, time };
   }
 
   /** 터치 버튼이 키를 대신 누른다 */
@@ -95,10 +112,13 @@ export class Input {
         board: this.justPressed.has('KeyG'),
         switchWeapon: this.justPressed.has('KeyR'),
         saber: this.justPressed.has('KeyT'),
+        mission: this.justPressed.has('KeyN'),
       },
+      dodge: this.dodge,
     };
     this.lookX = this.lookY = this.wheel = 0;
     this.justPressed.clear();
+    this.dodge = null;
     return state;
   }
 }
