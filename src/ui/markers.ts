@@ -67,6 +67,7 @@ export function createMarkerLayer(avoid: HTMLElement[]) {
       const transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
       if (view.transform !== transform) view.el.style.transform = view.transform = transform;
 
+      if (m.size !== undefined) view.el.style.setProperty('--size', `${m.size}px`);
       const offscreen = String(!m.onScreen);
       if (view.el.dataset.offscreen !== offscreen) view.el.dataset.offscreen = offscreen;
       if (!m.onScreen) {

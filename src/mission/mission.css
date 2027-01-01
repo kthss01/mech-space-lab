@@ -51,15 +51,17 @@
 .ms-pain { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(200, 40, 20, 0.5)); }
 
 .ui-marker[data-kind='enemy'] .ui-marker-icon {
-  left: -11px;
-  top: -11px;
-  width: 22px;
-  height: 22px;
+  --half: calc(var(--size, 22px) / -2);
+  left: var(--half);
+  top: var(--half);
+  width: var(--size, 22px);
+  height: var(--size, 22px);
   border-radius: 0;
   box-shadow: none;
-  clip-path: polygon(0 0, 35% 0, 35% 100%, 0 100%, 0 0, 65% 0, 100% 0, 100% 100%, 65% 100%, 65% 0);
+  clip-path: polygon(0 0, 24% 0, 24% 100%, 0 100%, 0 0, 76% 0, 100% 0, 100% 100%, 76% 100%, 76% 0);
 }
 .ui-marker[data-kind='enemy'] .ui-marker-label { color: var(--marker); }
+.ui-marker[data-kind='enemy'][data-offscreen='false'] .ui-marker-label { top: calc(var(--size, 22px) / 2 + 2px); }
 
 /* 결과 */
 .ms-report { background: rgba(7, 9, 12, 0.82); z-index: 2; }

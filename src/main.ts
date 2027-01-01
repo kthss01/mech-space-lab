@@ -124,6 +124,11 @@ async function start(): Promise<void> {
   const surfaceDistance = (d: Destination) => Math.max(0, d.position.distanceTo(crew.actor.position) - d.radius);
 
   const projected = new THREE.Vector3();
+  /** 화면에 보이는 크기에 맞춘 상자(px) */
+  function boxSize(position: THREE.Vector3, radius: number): number {
+    const perMeter = (innerHeight / 2) * rig.camera.projectionMatrix.elements[5] / Math.max(1, position.distanceTo(rig.camera.position));
+    return Math.round(THREE.MathUtils.clamp(radius * 2.3 * perMeter, 20, 240));
+  }
   function buildMarkers(world: World): HudMarker[] {
     const margin = 48;
     // 작전 중에는 적과 전함만 표시한다
@@ -148,6 +153,7 @@ async function start(): Promise<void> {
       }
       return {
         id: d.id, name: d.name, kind: d.kind, color: d.color, distance: d.distance, onScreen,
+        size: d.kind === 'enemy' ? boxSize(d.position, 'radius' in d ? d.radius : 5) : undefined,
         x: THREE.MathUtils.clamp((nx * 0.5 + 0.5) * innerWidth, margin, innerWidth - margin),
         y: THREE.MathUtils.clamp((-ny * 0.5 + 0.5) * innerHeight, margin, innerHeight - margin),
       };

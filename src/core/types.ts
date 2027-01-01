@@ -227,6 +227,8 @@ export interface HudMarker {
   name: string;
   kind: Destination['kind'] | 'vehicle' | 'enemy';
   color: number;
+  /** 적을 감싸는 상자의 한 변(px) */
+  size?: number;
   /** 표면까지의 거리(m) */
   distance: number;
   /** 화면 좌표(px). onScreen이 false면 가장자리로 고정된 위치 */
