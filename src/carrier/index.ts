@@ -1,8 +1,79 @@
-import type * as THREE from 'three';
-import { createBaseWorld } from '../base';
-import type { World } from '../core/types';
+import * as THREE from 'three';
+import type { ParkingSpot, World } from '../core/types';
+import { Disposer } from '../world/common';
+import { createHull } from './bow';
+import { createCollision } from './collision';
+import { createContext } from './context';
+import { createDeck } from './deck';
+import { createHangar } from './hangar';
+import { createLauncher } from './launch';
+import { ARRIVAL, DECK, FOOT, RACKS } from './layout';
+import { createLights, type Stage } from './lights';
+import { createMaterials } from './materials';
+import { createOutside } from './outside';
 
-/** 우주전함 해태 내부 격납고. 전용 격납고가 완성될 때까지 우주 기지의 내부를 빌려 쓴다 */
+/** 거치대에 세우는 메카. 비행선은 싣지 않는다 */
+const PARKING: readonly ParkingSpot[] = ['astra', 'capella', 'dolmen', 'volans'].map((vehicle, i) => ({ vehicle, at: RACKS[i] }));
+
+/** 우주전함 해태 내부 격납고와 그 위층의 사출 갑판 */
 export function createCarrierWorld(renderer: THREE.WebGLRenderer): World {
-  return { ...createBaseWorld(renderer), id: 'carrier', name: '전함 해태 격납고' };
+  const disposer = new Disposer();
+  const scene = new THREE.Scene();
+  scene.environmentIntensity = 0.5;
+  const collision = createCollision();
+  const materials = createMaterials(disposer);
+
+  const hangarRoot = new THREE.Group();
+  const hangarContext = createContext(disposer, hangarRoot, materials, collision);
+  const hangar = createHangar(hangarContext);
+  hangarContext.build();
+
+  const deckRoot = new THREE.Group();
+  deckRoot.position.x = DECK.x;
+  const deckContext = createContext(disposer, deckRoot, materials);
+  const deck = createDeck(deckContext);
+  deckContext.build();
+
+  const hull = createHull(disposer, materials);
+  scene.add(hangarRoot, deckRoot, hull.group);
+  const sky = createOutside(disposer, scene, renderer);
+  const lights = createLights(disposer, scene);
+
+  /** 지금 장면에 필요한 것만 그린다. 조명은 이 묶음 밖에 있어 개수가 변하지 않는다 */
+  function show(stage: Stage): void {
+    hangarRoot.visible = stage === 'hangar';
+    deckRoot.visible = stage !== 'hangar';
+    sky.visible = stage !== 'hangar';
+    hull.group.visible = stage === 'outside';
+  }
+  const launcher = createLauncher({ disposer, scene, hangar, deck, lights, show, world: () => world });
+
+  let time = 0;
+  let settled = false;
+  const world: World = {
+    id: 'carrier', name: '전함 해태 격납고', kind: 'surface', scene,
+    gravity: 9, exitAltitude: Infinity, destinations: [],
+    spawn: ARRIVAL,
+    parking: PARKING,
+    launch: launcher.launch,
+    footSpawn: FOOT,
+    environmentAt: new THREE.Vector3(0, 7, -3),
+    groundHeight: () => 0,
+    resolveCollision: collision.resolve,
+    update(dt, focus) {
+      time += dt;
+      lights.follow(focus);
+      hangar.animate(time);
+      // dt가 0인 준비 단계에서는 모든 장면을 보이게 두어 셰이더와 텍스처를 미리 올린다
+      if (!settled && dt > 0) {
+        settled = true;
+        if (!launcher.active) launcher.rest();
+      }
+    },
+    dispose() {
+      launcher.dispose();
+      disposer.dispose();
+    },
+  };
+  return world;
 }
