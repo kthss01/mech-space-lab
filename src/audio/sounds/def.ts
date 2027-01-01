@@ -2,7 +2,7 @@ import { between, decay, drive, filter, modes, noise, osc, samples, shape, sweep
 
 export interface SoundDef {
   label: string;
-  group: '사출' | '탑승' | '무기' | '이동' | '메카' | '조종사' | '화면';
+  group: '사출' | '탑승' | '무기' | '전투' | '이동' | '메카' | '조종사' | '화면';
   /** 정규화 후 최대 크기 0..1. 소리 사이의 크기 균형은 이 값으로 잡는다 */
   level: number;
   render: (r: Rand) => Channels;

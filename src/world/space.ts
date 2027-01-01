@@ -133,6 +133,8 @@ export function* buildSpaceWorld(renderer: THREE.WebGLRenderer): Generator<void,
 
   const carrier = createCarrierExterior(disposer, haetae.position, CARRIER_YAW);
   scene.add(carrier.object);
+  // 전투(src/combat/battery.ts)가 전함의 포를 꺼내 쓴다
+  scene.userData.battery = carrier.battery;
   haetae.position.copy(carrier.entrance);
 
   const colliders: Sphere[] = [
