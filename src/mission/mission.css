@@ -63,6 +63,9 @@
 .ui-marker[data-kind='enemy'] .ui-marker-label { color: var(--marker); }
 .ui-marker[data-kind='enemy'][data-offscreen='false'] .ui-marker-label { top: calc(var(--size, 22px) / 2 + 2px); }
 
+/* 미리 그려 두기 */
+.ms-root.prime .ms-warning, .ms-root.prime .ms-ring { opacity: 0.01; }
+
 /* 결과 */
 .ms-report { background: rgba(7, 9, 12, 0.82); z-index: 2; }
 .ms-report-box { margin: auto; padding: 1.5em; width: min(30em, 100%); }

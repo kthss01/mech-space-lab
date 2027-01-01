@@ -20,6 +20,11 @@ const LINE_TIME = 4.6;
 const HIT_TIME = 1.1;
 const MAX_AIMS = 4;
 const HITS = 4;
+/**
+ * 처음 이 시간(초) 동안 경고와 피격 표시를 거의 투명하게 그려 둔다.
+ * 브라우저가 모양을 처음 그릴 때 0.2초쯤 멈추므로, 교전 중에 처음 나타나지 않게 한다
+ */
+const PRIME = 0.5;
 
 function gauge(className: string, label: string) {
   const value = h('span');
@@ -81,6 +86,7 @@ export function createMissionHud(root: HTMLElement, actions: Actions) {
   let painLevel = 0;
   let cursor = 0;
   let warned = false;
+  let prime = PRIME;
 
   return {
     say(line: Line): void {
@@ -125,6 +131,16 @@ export function createMissionHud(root: HTMLElement, actions: Actions) {
       }
       painLevel = Math.max(0, painLevel - dt * 2.2);
       pain.style.opacity = painLevel.toFixed(2);
+      if (prime > 0) {
+        prime -= dt;
+        el.classList.toggle('prime', prime > 0);
+        if (prime > 0) {
+          warning.hidden = false;
+          for (const part of aims) part.hidden = false;
+          for (const w of wounds) w.el.style.opacity = '1';
+          pain.style.opacity = '0.01';
+        }
+      }
 
       lineTime -= dt;
       if (lineTime <= 0 || (queue.length && lineTime < LINE_TIME - 1.6)) {

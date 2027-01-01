@@ -17,6 +17,11 @@ export interface ParticleInit {
 }
 
 const STRIDE = 19;
+/**
+ * 장소에 들어간 뒤 이만큼의 프레임 동안 크기 0인 것을 하나 그린다.
+ * 드라이버는 셰이더를 처음 그리는 순간에 마저 준비하므로, 이것이 없으면 첫 발사 때 화면이 멈춘다
+ */
+const PRIME = 6;
 
 const PARTICLE_VERT = /* glsl */ `
   attribute vec4 iPosSize;
@@ -92,6 +97,7 @@ function createParticles(capacity: number, additive: boolean) {
   const data = new Float32Array(capacity * STRIDE);
   let count = 0;
   let cursor = 0;
+  let prime = PRIME;
 
   const quad = new THREE.PlaneGeometry(2, 2);
   const geometry = new THREE.InstancedBufferGeometry();
@@ -149,15 +155,19 @@ function createParticles(capacity: number, additive: boolean) {
         cs[k + 2] = data[o + 2] + (data[o + 5] - data[o + 2]) * t;
         cs[k + 3] = data[o + 6] * (1 - t);
       }
-      geometry.instanceCount = count;
+      const shown = count || (prime > 0 ? 1 : 0);
+      if (prime > 0) prime--;
+      if (!count) ps[3] = cs[3] = 0;
+      geometry.instanceCount = shown;
       for (const attr of [posSize, color]) {
         attr.clearUpdateRanges();
-        attr.addUpdateRange(0, count * 4);
+        attr.addUpdateRange(0, shown * 4);
         attr.needsUpdate = true;
       }
     },
     reset(): void {
       count = 0;
+      prime = PRIME;
       geometry.instanceCount = 0;
     },
   };
@@ -186,6 +196,7 @@ function createStreaks(capacity: number) {
   mesh.frustumCulled = false;
   mesh.renderOrder = 12;
   let count = 0;
+  let prime = PRIME;
 
   return {
     mesh,
@@ -200,11 +211,23 @@ function createStreaks(capacity: number) {
       width.array[count] = w;
       count++;
     },
+    /** 다음 장소에서 셰이더를 다시 준비한다 */
+    reset(): void {
+      count = 0;
+      prime = PRIME;
+      geometry.instanceCount = 0;
+    },
     end(): void {
-      geometry.instanceCount = count;
+      const shown = count || (prime > 0 ? 1 : 0);
+      if (prime > 0) prime--;
+      if (!count) {
+        width.array[0] = 0;
+        color.setW(0, 0);
+      }
+      geometry.instanceCount = shown;
       for (const attr of [start, end, color, width]) {
         attr.clearUpdateRanges();
-        attr.addUpdateRange(0, count * attr.itemSize);
+        attr.addUpdateRange(0, shown * attr.itemSize);
         attr.needsUpdate = true;
       }
     },
@@ -295,8 +318,7 @@ export function createEffects(lit = true) {
     reset(): void {
       glow.reset();
       smoke.reset();
-      streaks.begin();
-      streaks.end();
+      streaks.reset();
       light.intensity = 0;
     },
   };
