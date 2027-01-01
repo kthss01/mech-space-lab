@@ -35,6 +35,13 @@
     "renders": ["renders/ship_quarter.webp", "renders/ship_back.webp", "renders/ship_cockpit.webp", "renders/ship_flight.webp"]
   },
   {
+    "id": "carrier",
+    "name": "해태 HC-01",
+    "description": "메카 네 대를 싣는 길이 300m의 강습 전함입니다. 뱃머리의 사출구에서 메카를 쏘아 보내고, 삼연장 주포 여섯 기와 대공포 스무 기로 몸을 지킵니다.",
+    "file": "carrier.glb",
+    "renders": ["renders/carrier_quarter.webp", "renders/carrier_bow.webp", "renders/carrier_bridge.webp", "renders/carrier_back.webp"]
+  },
+  {
     "id": "pilot",
     "name": "조종사",
     "description": "메카를 타고 내리는 키 1.8m의 우주복 조종사입니다. 등에 생명유지장치를 멥니다.",
