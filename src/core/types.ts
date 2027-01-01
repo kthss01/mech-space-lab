@@ -116,6 +116,10 @@ export interface World {
   readonly parking?: readonly ParkingSpot[];
   /** 사출기. 이것이 있는 월드는 격납고이며 무기를 쓸 수 없다 */
   readonly launch?: LaunchDeck;
+  /** 실내 천장의 높이(m). 낮은 격납고에서 카메라가 천장을 잘라 내지 않게 한다 */
+  readonly ceiling?: number;
+  /** 월드를 만든 뒤에도 내려받는 중인 모델. 끝나면 장면에 붙어 있다 */
+  readonly loading?: Promise<unknown>;
   /** 환경맵을 굽는 위치. 없으면 spawn */
   readonly environmentAt?: THREE.Vector3;
   /** 걸어서 시작하는 자리. 없으면 착륙장 뒤쪽 */

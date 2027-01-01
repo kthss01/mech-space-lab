@@ -166,7 +166,7 @@ async function start(): Promise<void> {
     }
     filming = crew.busy || !!deck;
     const actor = crew.actor;
-    cutAway(rig.camera, world.launch && !filming && !travelling ? crew.vehicle : null);
+    cutAway(rig.camera, world.launch && !filming && !travelling ? crew.vehicle : null, world.ceiling);
     trip.after(dt);
     world.update(dt, actor.position, rig.camera);
     // 메카를 직접 조종할 때만 무기를 쓴다. 비행선과 조종사는 무기가 없다

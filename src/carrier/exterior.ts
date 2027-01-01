@@ -191,6 +191,7 @@ export function createCarrierExterior(disposer: Disposer, position: THREE.Vector
   let radar: THREE.Object3D | undefined;
   let plumes: { uTime: THREE.IUniform<number> } | null = null;
   let alive = true;
+  let loading: Promise<unknown> = Promise.resolve();
   disposer.add({ dispose: () => { alive = false; } });
 
   function attach(original: THREE.Object3D): void {
@@ -210,7 +211,7 @@ export function createCarrierExterior(disposer: Disposer, position: THREE.Vector
   else {
     const placeholder = createPlaceholder(disposer);
     root.add(placeholder);
-    load().then((model) => {
+    loading = load().then((model) => {
       if (!alive) return;
       root.remove(placeholder);
       attach(model);
@@ -222,6 +223,7 @@ export function createCarrierExterior(disposer: Disposer, position: THREE.Vector
   const turn = new THREE.Quaternion();
   return {
     object: root,
+    loading,
     colliders,
     /** 사출구 앞. 도킹 거리와 사출 뒤 나타나는 자리의 기준이다 */
     entrance: new THREE.Vector3(0, 0, 165).applyMatrix4(root.matrixWorld),

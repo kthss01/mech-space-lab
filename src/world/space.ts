@@ -145,6 +145,7 @@ export function* buildSpaceWorld(renderer: THREE.WebGLRenderer): Generator<void,
   const normal = new THREE.Vector3();
   let time = 0;
   return {
+    loading: carrier.loading,
     id: 'space', name: '심우주', kind: 'space', scene, gravity: 0, exitAltitude: Infinity, destinations,
     spawn: { position: new THREE.Vector3(0, 0, 0), yaw: 0 },
     groundHeight: () => null,

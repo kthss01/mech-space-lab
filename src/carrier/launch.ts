@@ -427,8 +427,8 @@ export function createLauncher({ disposer, scene, hangar, deck, lights, show, wo
   const launch: LaunchDeck = {
     exitSpeed: 140,
     ready(candidate) {
-      if (vehicle && !done) return false;
-      return candidate.state.grounded || (candidate.state.altitude ?? Infinity) < 1.5;
+      // 떠 있어도 시작할 때 승강기 위에 내려선 상태로 바뀐다
+      return !!candidate.spec && (!vehicle || done);
     },
     start(next, view) {
       reset();

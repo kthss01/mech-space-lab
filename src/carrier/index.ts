@@ -5,9 +5,10 @@ import { createHull } from './bow';
 import { createCollision } from './collision';
 import { createContext } from './context';
 import { createDeck } from './deck';
+import { loadCarrierModel } from './exterior';
 import { createHangar } from './hangar';
 import { createLauncher } from './launch';
-import { ARRIVAL, DECK, FOOT, RACKS } from './layout';
+import { ARRIVAL, DECK, FOOT, HANGAR, RACKS } from './layout';
 import { createLights, type Stage } from './lights';
 import { createMaterials } from './materials';
 import { createOutside } from './outside';
@@ -35,6 +36,8 @@ export function createCarrierWorld(renderer: THREE.WebGLRenderer): World {
   deckContext.build();
 
   const hull = createHull(disposer, materials);
+  const loading = loadCarrierModel().then(hull.swap)
+    .catch((e: unknown) => console.warn('전함 모델을 불러오지 못해 임시 뱃머리를 쓴다:', e instanceof Error ? e.message : e));
   scene.add(hangarRoot, deckRoot, hull.group);
   const sky = createOutside(disposer, scene, renderer);
   const lights = createLights(disposer, scene);
@@ -56,6 +59,8 @@ export function createCarrierWorld(renderer: THREE.WebGLRenderer): World {
     spawn: ARRIVAL,
     parking: PARKING,
     launch: launcher.launch,
+    loading,
+    ceiling: HANGAR.height,
     footSpawn: FOOT,
     environmentAt: new THREE.Vector3(0, 7, -3),
     groundHeight: () => 0,

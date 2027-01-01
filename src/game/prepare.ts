@@ -109,12 +109,15 @@ export function createPreparer(renderer: THREE.WebGLRenderer, extras: () => THRE
     }
   }
 
+  /** 모델이 늦어도 이 시간(ms)이 지나면 임시 모습으로 시작한다 */
+  const MODEL_WAIT = 4000;
+
   async function finish(t: Task): Promise<void> {
     const world = t.world!;
     camera.position.copy(t.focus);
     camera.updateMatrixWorld();
     world.update(0, t.focus, camera);
-    const parts = renderables(world.scene);
+    let parts = renderables(world.scene);
     if (!world.scene.environment && !envs.has(world.id)) {
       // 환경맵을 굽는 동안 쓰는 셰이더 변형을 먼저 준비한다.
       // 이때는 메카가 없어 추진기 조명을 세지 않아야 변형이 일치한다
@@ -126,6 +129,15 @@ export function createPreparer(renderer: THREE.WebGLRenderer, extras: () => THRE
     environment(world);
     await compileParts(t, parts, true);
     if (t.cancelled) return;
+    if (world.loading) {
+      // 늦게 도착한 모델의 셰이더까지 준비해야 게임 중에 멈추지 않는다
+      await Promise.race([world.loading, new Promise((r) => setTimeout(r, MODEL_WAIT))]);
+      if (t.cancelled) return;
+      const before = new Set(parts);
+      parts = renderables(world.scene);
+      await compileParts(t, parts.filter((o) => !before.has(o)), true);
+      if (t.cancelled) return;
+    }
     await Promise.all(extras().map((o) => withLamp(world.scene, true, () => compile(o, world.scene))));
     if (t.cancelled) return;
     await warm(t, parts, true);
