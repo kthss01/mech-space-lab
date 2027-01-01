@@ -5,6 +5,7 @@ import { COMBAT_SOUNDS } from './combat';
 import type { SoundDef } from './def';
 import { LAUNCH_SOUNDS } from './launch';
 import { MECH_SOUNDS } from './mech';
+import { MELEE_SOUNDS } from './melee';
 import { TRAVEL_SOUNDS } from './travel';
 
 export type { SoundDef };
@@ -13,6 +14,7 @@ const all = {
   ...LAUNCH_SOUNDS,
   ...BOARDING_SOUNDS,
   ...COMBAT_SOUNDS,
+  ...MELEE_SOUNDS,
   ...TRAVEL_SOUNDS,
   ...MECH_SOUNDS,
   ...UI_SOUNDS,

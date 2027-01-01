@@ -1,11 +1,11 @@
-"""무기 3종(빔 라이플, 기관포, 미사일 포드)을 만들어 GLB로 내보낸다.
-blender -b --factory-startup -P assets/weapons/scripts/build.py -- [--preview 폴더]
+"""무기 4종(빔 라이플, 기관포, 미사일 포드, 빔 검 손잡이)을 만들어 GLB로 내보낸다.
+blender -b --factory-startup -P assets/weapons/scripts/build.py -- [--only 이름] [--preview 폴더]
 
 메카의 하드서피스 도구(assets/mech/scripts/hs.py)를 다시 쓴다. 좌표는 Blender 기준 Z가 위, 정면 -Y.
-라이플과 기관포의 원점은 손잡이, 포드의 원점은 어깨에 얹는 바닥이다. 총구는 FX_Muzzle_* 빈 노드다.
+라이플·기관포·검의 원점은 손잡이, 포드의 원점은 어깨에 얹는 바닥이다. 총구는 FX_Muzzle_* 빈 노드다.
 텍스처를 굽지 않고 색 견본(팔레트) 텍스처 하나를 모든 무기가 같은 방식으로 참조한다. 베벨 면은 마모 색을 쓴다.
 """
-import bpy, sys, os, math, argparse
+import bpy, bmesh, sys, os, math, argparse
 from mathutils import Vector, Matrix, Euler
 
 sys.dont_write_bytecode = True
@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 sys.path.insert(0, os.path.join(REPO, 'assets', 'mech', 'scripts'))
 import hs
-from hs import V, M, MATS, box, loft, sec, plate, lathe, add, cyl, bolt, hub, vent, tube, text, inset, groove, facing
+from hs import V, M, MATS, box, loft, sec, plate, lathe, add, cyl, bolt, hub, vent, tube, glyphs, inset, groove, facing
 
 R = lambda x=0, y=0, z=0: Euler((math.radians(x), math.radians(y), math.radians(z)))
 
@@ -41,6 +41,17 @@ def ring(module, group, at, d, r, w, mat='steel'):
     """축에 끼우는 링"""
     a = V(*at); d = V(*d).normalized()
     cyl(module, group, a - d * w / 2, a + d * w / 2, r, mat, 24, .008)
+
+
+def text(module, group, s, at, size, rot):
+    """평평한 면에 얹는 표식 글자. rot는 글자 평면의 오일러 각"""
+    xf = Matrix.Translation(at) @ rot.to_matrix().to_4x4()
+    bm = bmesh.new(); cache = {}
+    for poly in glyphs(s, size):
+        keys = list(dict.fromkeys((round(a, 5), round(b, 5)) for a, b in poly))
+        vs = [cache.get(k) or cache.setdefault(k, bm.verts.new(xf @ V(*k, .0015))) for k in keys]
+        if len(vs) > 2 and not bm.faces.get(vs): bm.faces.new(vs)
+    return add(bm, module, group, 'decal', 0)
 
 
 # ---------- 빔 라이플: 위아래 두 갈래 레일 사이에 빛나는 방출기 ----------
@@ -160,6 +171,47 @@ def pod():
     return muzzles, None
 
 
+# ---------- 빔 검 손잡이: 칼등 쪽 레일이 길게 나온 외날 절단기. 칼날은 게임에서 빛으로 그린다 ----------
+# 칼날은 정면(-Y)으로 뻗고 날은 아래(-Z), 칼등은 위(+Z)다
+def saber():
+    m, g = 'saber', 'body'
+    # 쥐는 자리
+    add(loft([[V(x, -.36, z) for x, z in P] for P in [[(-.05, -.11), (.05, -.11), (.085, -.06), (.085, .06), (.05, .11), (-.05, .11), (-.085, .06), (-.085, -.06)]]]
+             + [[V(x, .36, z) for x, z in [(-.05, -.12), (.05, -.12), (.09, -.06), (.09, .06), (.05, .12), (-.05, .12), (-.09, .06), (-.09, -.06)]]]),
+        m, g, 'dark', .012, post=lambda b: [groove(b, (0, k, 0), (0, 1, .35), .022, .014) for k in (-.27, -.18, -.09, 0, .09, .18, .27)])
+    # 뒤쪽 에너지 셀과 마개
+    cyl(m, g, (0, .36, 0), (0, .46, 0), .135, 'frame', 24, .012)
+    cyl(m, g, (0, .46, 0), (0, .82, 0), .118, 'white', 24, .014)
+    for y in (.54, .64, .74): ring(m, g, (0, y, 0), (0, 1, 0), .125, .03, 'burner')
+    hub(m, g, (0, .82, 0), (0, 1, 0), .13, .07, 'dark', 'accent')
+    # 손을 가리는 보호대: 날 쪽으로 꺾여 셀까지 이어진다
+    guard = [(-.5, -.1), (-.58, -.3), (-.42, -.5), (.18, -.5), (.44, -.3), (.46, -.12), (.38, -.12), (.35, -.26), (.13, -.41), (-.38, -.41), (-.47, -.27), (-.42, -.1)]
+    rail(guard, -.05, .05, 'gray', .015, .97, module=m)
+    rail([(-.36, -.47), (.12, -.47), (.2, -.53), (.12, -.57), (-.4, -.57), (-.47, -.52)], -.075, .075, 'white', .02, .94, module=m,
+         post=lambda b: groove(b, (0, -.13, 0), (0, 1, .5), .018, .014))
+    # 방출기 몸통
+    body = [(-.36, -.13), (-.36, .16), (-.48, .24), (-.92, .25), (-1.0, .16), (-.98, -.12), (-.86, -.2), (-.5, -.2)]
+    rail(body, -.13, .13, 'frame', .03, .92, module=m, post=lambda b: groove(b, (0, -.62, 0), (0, 1, .2), .02, .02))
+    for s in (-1, 1):
+        rail([(-.46, -.1), (-.46, .15), (-.55, .2), (-.86, .2), (-.8, -.13), (-.54, -.14)], s * .12, s * .18, 'white', module=m,
+             post=lambda b, s=s: inset(b, facing((s, 0, 0), .9, .03), .035, -.014, 'white', 'dark'))
+        rail([(-.84, .19), (-.93, .19), (-.9, -.1), (-.81, -.1)], s * .125, s * .165, 'accent', .01, .95, module=m)
+        for y, z in ((-.52, .12), (-.52, -.08)): bolt(m, g, (s * .172, y, z), (s, 0, 0), .018)
+        vent(m, g, (s * .172, -.66, .03), (.17, .03, .16), 4, rot=R(0, 0, 90 * s))
+    # 방출구: 안쪽이 달아오른 슬롯
+    add(box(V(0, -1.0, 0), (.15, .05, .27)), m, g, 'steel', .012)
+    add(box(V(0, -1.022, 0), (.09, .03, .2)), m, g, 'burner', 0)
+    # 칼등 레일: 칼날의 뒤를 받치며 길게 뻗는다
+    spine = [(-.5, .22), (-.5, .31), (-.7, .36), (-1.5, .31), (-2.02, .215), (-2.08, .18), (-1.9, .175), (-.98, .2)]
+    rail(spine, -.06, .06, 'white', .018, .9, module=m, post=lambda b: [groove(b, (0, k, 0), (0, 1, -.6), .018, .014) for k in (-1.12, -1.45)])
+    rail([(-1.0, .2), (-1.88, .178), (-1.84, .15), (-1.0, .155)], -.035, .035, 'burner', .008, .95, module=m, bv=.004)
+    rail([(-.72, .33), (-1.02, .345), (-1.06, .395), (-.78, .4)], -.045, .045, 'accent', .012, .9, module=m)
+    # 아래쪽 짧은 받침
+    rail([(-.88, -.2), (-1.0, -.12), (-1.2, -.15), (-1.26, -.19), (-1.1, -.25), (-.9, -.27)], -.05, .05, 'dark', .014, .9, module=m)
+    text(m, g, 'KARN-1', (-.0765, .02, -.52), .06, R(90, 0, -90))
+    return [], None
+
+
 def palette_material():
     n = len(MATS); cell = 4
     srgb = lambda c: c * 12.92 if c <= .0031308 else 1.055 * c ** (1 / 2.4) - .055
@@ -265,8 +317,8 @@ def preview(out, groups):
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); s.collection.objects.link(cam); s.camera = cam
     cam.data.type = 'ORTHO'
     s.render.resolution_x, s.render.resolution_y = 1400, 900
-    for i, objs in enumerate(groups): objs[0].location = (0, 0, (1 - i) * 1.5 - .4)
-    for tag, loc, scale in (('side', (-10, -.6, 0), 5.2), ('q', (-7, -8, 4), 5.6)):
+    for i, objs in enumerate(groups): objs[0].location = (0, 0, ((len(groups) - 1) / 2 - i) * 1.5)
+    for tag, loc, scale in (('side', (-10, -.6, 0), 1.75 * (len(groups) + 1)), ('q', (-7, -8, 4), 1.85 * (len(groups) + 1))):
         cam.location = loc; cam.data.ortho_scale = scale
         cam.rotation_euler = (Vector((0, -.6, 0)) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
         s.render.filepath = os.path.join(out, f'weapons_{tag}.png')
@@ -274,13 +326,14 @@ def preview(out, groups):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--preview')
+    ap = argparse.ArgumentParser(); ap.add_argument('--preview'); ap.add_argument('--only')
     args = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mat = palette_material()
     out = os.path.join(REPO, 'assets', 'weapons', 'glb'); os.makedirs(out, exist_ok=True)
     groups = []
-    for fn in (rifle, cannon, pod):
+    for fn in (rifle, cannon, pod, saber):
+        if args.only and fn.__name__ != args.only: continue
         objs = build(fn, mat); groups.append(objs)
         bpy.ops.object.select_all(action='DESELECT')
         for o in objs: o.select_set(True)
