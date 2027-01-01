@@ -40,6 +40,8 @@ export interface CombatFrame {
   world: World;
   /** 플레이어가 조종 중인 메카. 연출·이동 중이거나 걷는 중이면 null */
   player: Vehicle | null;
+  /** 화면 가운데에 있는 곳. 이동 연출 중에 적의 셰이더와 텍스처를 여기에 작게 그려 미리 준비한다 */
+  focus?: THREE.Vector3;
 }
 
 export interface Combat {

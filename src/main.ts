@@ -207,7 +207,7 @@ async function start(): Promise<void> {
     const riding = crew.vehicle;
     const control = !travelling && !filming;
     if (riding?.spec.kind === 'mech') weapons.setVehicle(riding);
-    combat.update(dt, { world, player: started && control && riding?.spec.kind === 'mech' ? riding : null });
+    combat.update(dt, { world, focus: actor.position, player: started && control && riding?.spec.kind === 'mech' ? riding : null });
     weapons.update(dt, state, world, started && control && riding?.spec.kind === 'mech');
     mission.update(dt, { world, vehicle: riding?.spec.kind === 'mech' ? riding : null, travelling, filming, start: started && (sortie || !!state.pressed.mission) });
     if (mission.active) sortie = false;

@@ -178,7 +178,7 @@ export function createCombat(): Combat {
       shots.disarm();
     },
     onEvent(listener) { listeners.push(listener); },
-    update(dt, { world: next, player: mech }) {
+    update(dt, { world: next, player: mech, focus }) {
       if (next !== world) {
         world = field.world = next;
         next.scene.add(object);
@@ -225,7 +225,8 @@ export function createCombat(): Combat {
       fx.flak.streaks.begin();
       fx.plumes.begin(dt);
       // 쓰지 않던 셰이더와 텍스처를 교전 전에 한 번 그려 둔다
-      if (warm > 0) hangar.expose(--warm > 0 && mech ? center : null);
+      const spot = mech ? center : focus;
+      if (warm > 0 && spot) hangar.expose(--warm > 0 ? spot : null);
       if (battery && carrier.armor <= 0) battery.guns.forEach((g) => g.aim(null));
       units.update(dt, field);
       guns.update(dt, battery && carrier.armor > 0 ? battery : undefined, units.list, units.list.length > 0);
